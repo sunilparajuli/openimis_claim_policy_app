@@ -1,0 +1,71 @@
+{
+ "medicalServices": {
+  "pageInfo": {
+   "hasNextPage": false
+  },
+  "edges": [
+   {
+    "node": {
+     "id": "U2VydmljZUdRTFR5cGU6MTAwMQ==",
+     "code": "CONS",
+     "name": "Consultation",
+     "packagetype": "S",
+     "type": "C",
+     "price": "1000.00",
+     "careType": "O",
+     "program": {
+      "idProgram": "1",
+      "code": "CSU",
+      "nameProgram": "CSU"
+     },
+     "serviceserviceSet": [],
+     "servicesLinked": [],
+     "healthFacility": {
+      "id": "SGVhbHRoRmFjaWxpdHlHUUxUeXBlOjMx",
+      "name": "Hopital",
+      "code": "HF0001"
+     }
+    }
+   },
+   {
+    "node": {
+     "id": "U2VydmljZUdRTFR5cGU6MTAwMg==",
+     "code": "ACC",
+     "name": "Accouchement",
+     "packagetype": "P",
+     "type": "C",
+     "price": "0.00",
+     "careType": "I",
+     "program": {
+      "idProgram": "1",
+      "code": "CSU",
+      "nameProgram": "CSU"
+     },
+     "serviceserviceSet": [
+      {
+       "service": {
+        "id": "U2VydmljZUdRTFR5cGU6MTAwMQ==",
+        "code": "CONS",
+        "name": "Consultation"
+       },
+       "qtyProvided": 1,
+       "priceAsked": "1500.00"
+      }
+     ],
+     "servicesLinked": [
+      {
+       "item": {
+        "id": "SXRlbUdRTFR5cGU6MjAwMQ==",
+        "code": "PARA",
+        "name": "Paracetamol"
+       },
+       "qtyProvided": "2.00",
+       "priceAsked": "250.00"
+      }
+     ],
+     "healthFacility": null
+    }
+   }
+  ]
+ }
+}

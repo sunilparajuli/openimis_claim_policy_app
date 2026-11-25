@@ -1,28 +1,46 @@
-import 'package:openimis_claim_policy_app/feature/shared/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
-import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
-import 'package:openimis_claim_policy_app/core/config/claim_form_requirements_provider.dart';
-import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
-import 'package:openimis_claim_policy_app/core/utils/insuree_number.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
+import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
+import 'package:openimis_claim_policy_app/core/monitoring/error_reporting.dart';
+import 'package:openimis_claim_policy_app/core/utils/insuree_number.dart';
+import 'package:openimis_claim_policy_app/feature/claims/models/claim_form_rules.dart';
+import 'package:openimis_claim_policy_app/feature/claims/models/claim_program.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/claim_service_item_model.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/claim_submission_model.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/diagnosis_model.dart';
-import 'package:openimis_claim_policy_app/feature/claims/models/claim_program.dart';
+import 'package:openimis_claim_policy_app/feature/claims/models/remote_claim.dart';
+import 'package:openimis_claim_policy_app/feature/claims/presentation/claim_line_sheets.dart';
 import 'package:openimis_claim_policy_app/feature/claims/repositories/claim_repository.dart';
 import 'package:openimis_claim_policy_app/feature/claims/repositories/claim_setup_repository.dart';
 import 'package:openimis_claim_policy_app/feature/claims/repositories/offline_claim_repository.dart';
 import 'package:openimis_claim_policy_app/feature/insuree/models/insuree_model.dart';
-import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.dart';
+import 'package:openimis_claim_policy_app/feature/insuree/presentation/insuree_qr_scanner_page.dart';
 import 'package:openimis_claim_policy_app/feature/shared/providers/user_session_provider.dart';
-import 'package:openimis_claim_policy_app/feature/shared/providers/csu_input_limits_provider.dart';
-import 'package:openimis_claim_policy_app/data/remote/api/error/api_error.dart';
-import 'package:openimis_claim_policy_app/core/monitoring/error_reporting.dart';
+import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.dart';
+import 'package:openimis_claim_policy_app/feature/shared/widgets/app_widgets.dart';
 
+/// Claim form of the Claims CSU APK (`ClaimActivity`).
+///
+/// * New claim: "Post claim" validates like the APK and **saves locally**;
+///   upload happens later from the pending-claims sheet (Synchronize).
+/// * [claimUuid] (from the listing): an Entered claim is editable and can be
+///   deleted; with [readOnly] (Accepted / Rejected) it can only be archived.
+/// * [restoreFrom] (Retrieve -> Restore): a new claim prefilled from a
+///   claim downloaded with `GetClaims`.
 class ClaimWizardPage extends ConsumerStatefulWidget {
-  final Insuree? prefilledInsuree;
+  const ClaimWizardPage({
+    super.key,
+    this.prefilledInsuree,
+    this.claimUuid,
+    this.readOnly = false,
+    this.restoreFrom,
+  });
 
-  const ClaimWizardPage({super.key, this.prefilledInsuree});
+  final Insuree? prefilledInsuree;
+  final String? claimUuid;
+  final bool readOnly;
+  final RemoteClaim? restoreFrom;
 
   @override
   ConsumerState<ClaimWizardPage> createState() => _ClaimWizardPageState();
@@ -31,291 +49,420 @@ class ClaimWizardPage extends ConsumerStatefulWidget {
 class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
   int _currentStep = 0;
 
-  // Form Fields - Step 1: Patient & Context
-  late final TextEditingController _chfIdController;
-  late final TextEditingController _claimCodeController;
-  late final TextEditingController _healthFacilityController;
-  late final TextEditingController _claimAdminController;
-  final _guaranteeNoController = TextEditingController();
-  final DateTime _startDate = DateTime.now().subtract(const Duration(days: 1));
-  final DateTime _endDate = DateTime.now();
-  ClaimVisitType _visitType = ClaimVisitType.emergency;
+  final _chfIdController = TextEditingController();
+  final _claimCodeController = TextEditingController();
+  final _prefixController = TextEditingController();
+  final _testNumberController = TextEditingController();
+  final _healthFacilityController = TextEditingController();
+  final _claimAdminController = TextEditingController();
+
+  DateTime? _startDate;
+  DateTime? _endDate;
+  ClaimVisitType? _visitType;
   ClaimProgram? _selectedProgram;
-
-  // Step 2: Diagnoses
+  bool? _tdr;
   Diagnosis? _primaryDiagnosis;
-  final List<Diagnosis> _secondaryDiagnoses = [];
 
-  // Step 3 & 4: Services and Items
+  /// Year and programme parts of the locked prefix (`prefixYear`,
+  /// `prefixProgramCode` in the APK).
+  String _prefixYear = '';
+  String _prefixProgramCode = '';
+
   final List<ClaimedService> _selectedServices = [];
   final List<ClaimedItem> _selectedItems = [];
 
   bool _isSubmitting = false;
+  bool _isLoading = false;
 
   MoneyFormatter get _money => ref.read(moneyFormatterProvider);
+  ClaimRepository get _repository => ref.read(claimRepositoryProvider);
+
+  bool get _isEditing => widget.claimUuid != null;
+  bool get _locked => widget.readOnly;
+  bool get _isCheque => _selectedProgram?.isChequeSante == true;
 
   @override
   void initState() {
     super.initState();
     ErrorReporting.setWorkflow(AppWorkflow.claims);
-    _chfIdController = TextEditingController(
-      text: widget.prefilledInsuree?.chfId ?? '',
-    );
     final session = ref.read(userSessionProvider).value;
-    _healthFacilityController = TextEditingController(
-      text: session?.healthFacilityCode ?? '',
-    );
-    _claimAdminController = TextEditingController(
-      text: session?.claimAdminCode ?? '',
-    );
-    final randomSuffix = DateTime.now().millisecondsSinceEpoch % 10000000;
-    _claimCodeController = TextEditingController(
-      text: 'C${randomSuffix.toString().padLeft(7, '0')}',
-    );
+    final administrator = ref
+        .read(claimMasterDataStoreProvider)
+        .value
+        ?.administrator;
+    _healthFacilityController.text =
+        session?.healthFacilityCode ?? administrator?.healthFacilityCode ?? '';
+    _claimAdminController.text =
+        session?.claimAdminCode ?? administrator?.code ?? '';
+    _chfIdController.text = widget.prefilledInsuree?.chfId ?? '';
+    _updatePrefix();
+
+    final restore = widget.restoreFrom;
+    if (restore != null) _fillFromRestore(restore);
+    if (widget.claimUuid != null) _loadStoredClaim(widget.claimUuid!);
   }
 
   @override
   void dispose() {
     _chfIdController.dispose();
     _claimCodeController.dispose();
+    _prefixController.dispose();
+    _testNumberController.dispose();
     _healthFacilityController.dispose();
     _claimAdminController.dispose();
-    _guaranteeNoController.dispose();
     super.dispose();
   }
 
-  double get _servicesTotal =>
-      _selectedServices.fold(0.0, (sum, s) => sum + s.total);
+  // ---------------------------------------------------------------------------
+  // Prefix / programme / dates (APK ClaimActivity listeners)
+  // ---------------------------------------------------------------------------
 
-  double get _itemsTotal => _selectedItems.fold(0.0, (sum, i) => sum + i.total);
+  void _updatePrefix() {
+    if (_isCheque) return;
+    _prefixController.text = ClaimFormRules.claimPrefix(
+      healthFacilityCode: _healthFacilityController.text,
+      year: _prefixYear,
+      programCode: _prefixProgramCode,
+    );
+  }
 
-  double get _grandTotal => _servicesTotal + _itemsTotal;
+  void _selectProgram(ClaimProgram program, {bool clearLines = true}) {
+    _selectedProgram = program;
+    if (clearLines) {
+      _claimCodeController.clear();
+      _selectedServices.clear();
+      _selectedItems.clear();
+    }
+    if (!program.isPal) {
+      _testNumberController.clear();
+      _tdr = null;
+    }
+    if (program.isChequeSante) {
+      _prefixController.clear();
+    } else {
+      _prefixProgramCode = program.code;
+      _updatePrefix();
+    }
+  }
+
+  void _selectStartDate(DateTime date) {
+    _startDate = date;
+    if (_endDate == null) {
+      _endDate = date;
+      if (!_isCheque) {
+        _prefixYear = '${date.year}';
+        _updatePrefix();
+      }
+    }
+  }
+
+  void _selectEndDate(DateTime date) {
+    _endDate = date;
+    if (!_isCheque) {
+      _prefixYear = '${date.year}';
+      _updatePrefix();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Loading existing claims
+  // ---------------------------------------------------------------------------
+
+  Future<void> _loadStoredClaim(String claimUuid) async {
+    setState(() => _isLoading = true);
+    final record = await ref
+        .read(offlineClaimRepositoryProvider)
+        .getClaim(claimUuid);
+    if (!mounted) return;
+    final claim = record?.submission;
+    if (claim == null) {
+      setState(() => _isLoading = false);
+      await showAppFeedbackDialog(
+        context: context,
+        type: AppFeedbackType.error,
+        message: context.tr('Claim data not found'),
+      );
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _healthFacilityController.text = claim.healthFacility;
+      _claimAdminController.text = claim.claimAdmin;
+      _chfIdController.text = claim.insureeChfId;
+      _startDate = claim.startDate;
+      _endDate = claim.endDate;
+      _primaryDiagnosis = claim.primaryDiagnosis;
+      _selectedProgram = claim.program;
+      _prefixProgramCode = claim.program?.code ?? '';
+      _prefixController.text = claim.claimPrefix;
+      _claimCodeController.text = claim.claimCodeSuffix;
+      _testNumberController.text = claim.testNumber ?? '';
+      _tdr = claim.tdr;
+      _visitType = claim.visitType;
+      _selectedServices
+        ..clear()
+        ..addAll(claim.services);
+      _selectedItems
+        ..clear()
+        ..addAll(claim.items);
+      _isLoading = false;
+    });
+  }
+
+  /// APK `fillClaimFromRestore`.
+  void _fillFromRestore(RemoteClaim claim) {
+    final repository = _repository;
+    _claimCodeController.text = '${RemoteClaim.restoredPrefix}${claim.code}';
+    _chfIdController.text = claim.status == RemoteClaimStatus.rejected
+        ? claim.insureeChfId
+        : '';
+    _startDate = claim.dateFrom;
+    _endDate = claim.dateTo;
+    _primaryDiagnosis = repository.diagnosisByName(claim.mainDiagnosis);
+    final program = repository.programByName(claim.programName);
+    if (program != null) _selectProgram(program, clearLines: false);
+    _visitType = ClaimVisitType.fromCode(claim.visitType);
+    for (final line in claim.items) {
+      final known = repository.itemByCode(line.code);
+      _selectedItems.add(
+        ClaimedItem(
+          item:
+              known ??
+              MedicationItem(
+                code: line.code,
+                name: line.name,
+                price: line.price,
+              ),
+          quantity: double.tryParse(line.quantityProvided)?.toInt() ?? 1,
+          price: line.price,
+        ),
+      );
+    }
+    for (final line in claim.services) {
+      final known = repository.serviceByCode(line.code);
+      _selectedServices.add(
+        ClaimedService(
+          service:
+              known ??
+              MedicalService(
+                code: line.code,
+                name: line.name,
+                price: line.price,
+                packageType: line.packageType ?? ServicePackageType.simple,
+              ),
+          quantity: double.tryParse(line.quantityProvided)?.toInt() ?? 1,
+          price: line.price,
+        ),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Post / delete / archive
+  // ---------------------------------------------------------------------------
 
   String get _normalizedChfId => InsureeNumber.normalize(_chfIdController.text);
 
-  String _requiredLabel(String label, bool required) =>
-      required ? '$label *' : label;
-
-  bool _validateClaim() {
-    String? message;
-    final requirements =
-        ref.read(claimFormRequirementsProvider).value ??
-        const ClaimFormRequirements();
-    final claimCode = _claimCodeController.text.trim();
-    final inputLimits = ref.read(csuInputLimitsProvider);
-    final claimRepository = ref.read(claimRepositoryProvider);
-    final mpiLengthIssue = inputLimits.validateMpi(_normalizedChfId);
-
-    final insureeNumberIssue = InsureeNumber.validate(_chfIdController.text);
-    if (insureeNumberIssue == InsureeNumberIssue.required) {
-      message = 'Please enter Insurance Number';
-    } else if (insureeNumberIssue == InsureeNumberIssue.invisibleCharacter) {
-      message = 'Insurance Number contains invisible characters';
-    } else if (mpiLengthIssue != null) {
-      message = mpiLengthIssue;
-    } else if (claimCode.isEmpty) {
-      message = 'Please enter Claim Code';
-    } else if (claimCode.length > 8) {
-      message = 'Claim Code must not exceed 8 characters';
-    } else if (_healthFacilityController.text.trim().isEmpty) {
-      message = 'Please enter Health Facility Code';
-    } else if (_claimAdminController.text.trim().isEmpty) {
-      message = 'Please enter Claim Administrator';
-    } else if (_selectedProgram == null) {
-      message = 'Please select a Program';
-    } else if (_primaryDiagnosis == null) {
-      message = 'Please select a Primary Diagnosis';
-    } else if (!claimRepository.containsProgram(_selectedProgram!)) {
-      message = 'Invalid program code';
-    } else if (!claimRepository.containsDiagnosis(_primaryDiagnosis!)) {
-      message = 'Invalid diagnosis code';
-    } else if (_selectedServices.isEmpty && _selectedItems.isEmpty) {
-      message = 'Add at least one Medical Service or Medical Item';
-    } else if ((requirements.guaranteeNumber ||
-            _selectedProgram?.isChequeSante == true) &&
-        _guaranteeNoController.text.trim().isEmpty) {
-      message = 'Guarantee Number is mandatory';
-    } else if (_selectedProgram?.isChequeSante == true &&
-        inputLimits.validateCheque(_guaranteeNoController.text.trim()) !=
-            null) {
-      message = inputLimits.validateCheque(_guaranteeNoController.text.trim());
-    } else if (requirements.secondaryDiagnosis && _secondaryDiagnoses.isEmpty) {
-      message = 'Secondary Diagnosis is mandatory';
-    } else if (requirements.medicalService && _selectedServices.isEmpty) {
-      message = 'Medical Service is mandatory';
-    } else if (requirements.medicalItem && _selectedItems.isEmpty) {
-      message = 'Medical Item is mandatory';
-    }
-
-    if (message == null) return true;
-    showAppFeedbackDialog(
-      context: context,
-      type: AppFeedbackType.warning,
-      message: context.tr(message),
+  String? _validate() {
+    final repository = _repository;
+    return ClaimFormRules.validate(
+      healthFacilityCode: _healthFacilityController.text.trim(),
+      claimAdminCode: _claimAdminController.text.trim(),
+      claimAdminMandatory:
+          repository.adjustability('ClaimAdministrator') == 'M',
+      claimCodeSuffix: _claimCodeController.text,
+      insureeNumber: _normalizedChfId,
+      startDate: _startDate,
+      endDate: _endDate,
+      diagnosis: _primaryDiagnosis,
+      program: _selectedProgram,
+      isKnownProgram: repository.containsProgram,
+      isKnownDiagnosis: repository.containsDiagnosis,
+      claimPrefix: _prefixController.text,
+      visitType: _visitType,
+      serviceCount: _selectedServices.length,
+      itemCount: _selectedItems.length,
+      testNumber: _testNumberController.text,
+      tdr: _tdr,
     );
-    return false;
   }
 
-  Future<void> _submitClaim() async {
-    if (!_validateClaim()) return;
-
+  Future<void> _postClaim() async {
+    final message = _validate();
+    if (message != null) {
+      await showAppFeedbackDialog(
+        context: context,
+        type: AppFeedbackType.warning,
+        message: context.tr(message),
+      );
+      return;
+    }
     setState(() => _isSubmitting = true);
     final administrator = ref
         .read(claimMasterDataStoreProvider)
         .value
         ?.administrator;
-
+    final program = _selectedProgram!;
     final submission = ClaimSubmission(
-      claimCode: _claimCodeController.text.trim(),
+      claimCode: _prefixController.text + _claimCodeController.text,
+      claimPrefix: _prefixController.text,
       healthFacility: _healthFacilityController.text.trim(),
       healthFacilityId: administrator?.healthFacilityId,
       claimAdmin: _claimAdminController.text.trim(),
       claimAdminId: administrator?.id,
       insureeChfId: _normalizedChfId,
-      startDate: _startDate,
-      endDate: _endDate,
+      startDate: _startDate!,
+      endDate: _endDate!,
       claimDate: DateTime.now(),
-      visitType: _visitType,
-      guaranteeNo: _guaranteeNoController.text.trim().isEmpty
-          ? null
-          : _guaranteeNoController.text.trim(),
-      program: _selectedProgram,
+      visitType: _visitType!,
+      program: program,
+      testNumber: program.isPal ? _testNumberController.text : null,
+      tdr: program.isPal ? _tdr : null,
       primaryDiagnosis: _primaryDiagnosis!,
-      secondaryDiagnoses: _secondaryDiagnoses,
-      services: _selectedServices,
-      items: _selectedItems,
+      services: List.of(_selectedServices),
+      items: List.of(_selectedItems),
     );
-
     try {
-      final success = await ref
-          .read(claimRepositoryProvider)
-          .submitClaim(submission);
-      if (!mounted) return;
-      if (!success) {
-        throw const FormatException('The server did not accept this claim.');
-      }
-
-      showAppBottomSheet(
-        context: context,
-        builder: (ctx) => AppSheetContent(
-          icon: const Icon(
-            Icons.check_circle,
-            color: CustomColors.SuccessGreen,
-            size: 48,
-          ),
-          title: Text(context.tr('Claim Submitted Successfully')),
-          content: Text(
-            'Claim ${submission.claimCode} has been sent to openIMIS FHIR server.\n\nTotal Claimed: ${_money.format(_grandTotal)}',
-          ),
-          actions: [
-            AppButton(
-              variant: AppButtonVariant.text,
-              onPressed: () {
-                Navigator.pop(ctx);
-                Navigator.pop(context);
-              },
-              child: Text(context.tr('Done')),
-            ),
-          ],
-        ),
-      );
+      await ref
+          .read(pendingClaimsCountProvider.notifier)
+          .saveOffline(submission, claimUuid: widget.claimUuid);
     } catch (error) {
       if (!mounted) return;
-      final message = error is ApiError
-          ? context.tr(error.userMessage)
-          : error.toString().replaceFirst('FormatException: ', '');
-      showAppFeedbackDialog(
+      setState(() => _isSubmitting = false);
+      await showAppFeedbackDialog(
         context: context,
         type: AppFeedbackType.error,
-        message: message,
-        actionLabel: context.tr('Post Claim Offline'),
-        onAction: _saveOfflineClaim,
+        message: context.tr('Error occurred while processing data'),
       );
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      return;
     }
-  }
-
-  Future<void> _saveOfflineClaim() async {
-    if (!_validateClaim()) return;
-
-    setState(() => _isSubmitting = true);
-    final administrator = ref
-        .read(claimMasterDataStoreProvider)
-        .value
-        ?.administrator;
-
-    final submission = ClaimSubmission(
-      claimCode: _claimCodeController.text.trim(),
-      healthFacility: _healthFacilityController.text.trim(),
-      healthFacilityId: administrator?.healthFacilityId,
-      claimAdmin: _claimAdminController.text.trim(),
-      claimAdminId: administrator?.id,
-      insureeChfId: _normalizedChfId,
-      startDate: _startDate,
-      endDate: _endDate,
-      claimDate: DateTime.now(),
-      visitType: _visitType,
-      guaranteeNo: _guaranteeNoController.text.trim().isEmpty
-          ? null
-          : _guaranteeNoController.text.trim(),
-      program: _selectedProgram,
-      primaryDiagnosis: _primaryDiagnosis!,
-      secondaryDiagnoses: _secondaryDiagnoses,
-      services: _selectedServices,
-      items: _selectedItems,
-    );
-
-    await ref.read(pendingClaimsCountProvider.notifier).saveOffline(submission);
-
-    setState(() => _isSubmitting = false);
-
     if (!mounted) return;
-
-    showAppBottomSheet(
+    setState(() {
+      _isSubmitting = false;
+      if (!_isEditing) _clearForm();
+    });
+    await showAppFeedbackDialog(
       context: context,
-      builder: (ctx) => AppSheetContent(
-        icon: const Icon(
-          Icons.offline_pin_rounded,
-          color: CustomColors.BrandPurple,
-          size: 48,
-        ),
-        title: Text(context.tr('Claim Saved Offline')),
-        content: Text(
-          'Claim ${submission.claimCode} has been saved securely on this device and is ready to upload when a connection is available.',
-        ),
-        actions: [
-          AppButton(
-            variant: AppButtonVariant.text,
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pop(context);
-            },
-            child: Text(context.tr('Done')),
-          ),
-        ],
-      ),
+      type: AppFeedbackType.success,
+      message: context.tr('Claim is posted successfully.'),
     );
+    if (!mounted) return;
+    if (_isEditing || widget.restoreFrom != null) Navigator.pop(context, true);
   }
+
+  /// APK `ClearForm` (keeps facility and administrator).
+  void _clearForm() {
+    _claimCodeController.clear();
+    _chfIdController.clear();
+    _startDate = null;
+    _endDate = null;
+    _primaryDiagnosis = null;
+    _selectedProgram = null;
+    _selectedServices.clear();
+    _selectedItems.clear();
+    _visitType = null;
+    _testNumberController.clear();
+    _tdr = null;
+    _prefixController.clear();
+    _currentStep = 0;
+  }
+
+  Future<void> _confirmNew() async {
+    if (_selectedServices.isEmpty && _selectedItems.isEmpty) {
+      setState(_clearForm);
+      return;
+    }
+    final confirmed = await showAppConfirmationSheet(
+      context: context,
+      title: context.tr('New Claim'),
+      message: context.tr(
+        'There is an unsaved claim. Do you want to discard and start new claim?',
+      ),
+      confirmLabel: context.tr('Yes'),
+      cancelLabel: context.tr('No'),
+    );
+    if (confirmed == true && mounted) setState(_clearForm);
+  }
+
+  Future<void> _confirmDelete() async {
+    final uuid = widget.claimUuid;
+    if (uuid == null) return;
+    final confirmed = await showAppConfirmationSheet(
+      context: context,
+      title: context.tr('Delete Claim'),
+      message: context.tr('Do you want to delete this claim?'),
+      confirmLabel: context.tr('Delete Claim'),
+      cancelLabel: context.tr('No'),
+      destructive: true,
+      icon: Icons.delete_outline,
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(pendingClaimsCountProvider.notifier).deleteClaim(uuid);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _confirmArchive() async {
+    final uuid = widget.claimUuid;
+    if (uuid == null) return;
+    final confirmed = await showAppConfirmationSheet(
+      context: context,
+      title: context.tr('Archive Claim'),
+      message: context.tr('Do you want to archive this claim?'),
+      confirmLabel: context.tr('Archive Claim'),
+      cancelLabel: context.tr('No'),
+      icon: Icons.archive_outlined,
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(pendingClaimsCountProvider.notifier).archiveClaim(uuid);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _scanInsuree() async {
+    final mpi = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const InsureeQrScannerPage()),
+    );
+    if (!mounted || mpi == null) return;
+    setState(() => _chfIdController.text = mpi);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Build
+  // ---------------------------------------------------------------------------
+
+  double get _servicesTotal =>
+      _selectedServices.fold(0.0, (sum, s) => sum + s.total);
+  double get _itemsTotal => _selectedItems.fold(0.0, (sum, i) => sum + i.total);
+  double get _grandTotal => _servicesTotal + _itemsTotal;
 
   @override
   Widget build(BuildContext context) {
     ref.watch(moneyFormatterProvider);
-    ref.watch(claimFormRequirementsProvider);
+    final title = _locked || _isEditing
+        ? context.tr('Claim')
+        : context.tr('New Claim Form');
     return Scaffold(
       appBar: AppAppBar(
-        title: Text(context.tr('New Claim Form')),
+        title: Text(title),
+        actions: [
+          if (!_isEditing && !_locked)
+            IconButton(
+              tooltip: context.tr('New'),
+              icon: const Icon(Icons.note_add_outlined),
+              onPressed: _isSubmitting ? null : _confirmNew,
+            ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(24),
           child: Container(
             color: CustomColors.BrandPurple.withValues(alpha: 0.1),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Text(
-                    '${context.tr('Insuree')}: ${_chfIdController.text}',
+                    '${context.tr('Services')}: ${_selectedServices.length}  '
+                    '${context.tr('Items')}: ${_selectedItems.length}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -324,17 +471,15 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
                 Flexible(
                   child: Text(
-                    '${context.tr('Running Total')}: ${_money.format(_grandTotal)}',
+                    _money.format(_grandTotal),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
-                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -343,819 +488,485 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
           ),
         ),
       ),
-      body: Stepper(
-        currentStep: _currentStep,
-        onStepContinue: () {
-          if (_currentStep < 4) {
-            setState(() => _currentStep += 1);
-          } else {
-            _submitClaim();
-          }
-        },
-        onStepCancel: () {
-          if (_currentStep > 0) {
-            setState(() => _currentStep -= 1);
-          } else {
-            Navigator.pop(context);
-          }
-        },
-        controlsBuilder: (context, details) {
-          final isLastStep = _currentStep == 4;
-          if (isLastStep) {
-            return Padding(
-              padding: const EdgeInsets.only(top: 16.0),
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: AppButton(
-                      variant: AppButtonVariant.primary,
-                      onPressed: _isSubmitting ? null : _submitClaim,
-                      isLoading: _isSubmitting,
-                      icon: const Icon(Icons.cloud_upload_outlined),
-                      label: Text(context.tr('Post Claim')),
-                      style: AppButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        backgroundColor: CustomColors.BrandPurple,
-                        foregroundColor: Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          variant: AppButtonVariant.secondary,
-                          onPressed: _isSubmitting ? null : _saveOfflineClaim,
-                          icon: const Icon(
-                            Icons.save_alt_rounded,
-                            color: CustomColors.BrandPurple,
-                          ),
-                          label: Text(
-                            context.tr('Post Claim Offline'),
-                            style: const TextStyle(
-                              color: CustomColors.BrandPurple,
-                            ),
-                          ),
-                          style: AppButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            side: const BorderSide(
-                              color: CustomColors.BrandPurple,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      AppButton(
-                        variant: AppButtonVariant.secondary,
-                        onPressed: _isSubmitting ? null : details.onStepCancel,
-                        style: AppButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: Text(context.tr('Back')),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }
-          return Padding(
-            padding: const EdgeInsets.only(top: 16.0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AppButton(
-                    variant: AppButtonVariant.primary,
-                    onPressed: _isSubmitting ? null : details.onStepContinue,
-                    style: AppButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      backgroundColor: Theme.of(context).primaryColor,
-                      foregroundColor: Colors.white,
-                    ),
-                    child: Text(context.tr('Continue')),
-                  ),
+      body: _isLoading
+          ? const AppLoadingIndicator()
+          : Stepper(
+              currentStep: _currentStep,
+              onStepTapped: (step) {
+                if (!_isSubmitting) setState(() => _currentStep = step);
+              },
+              onStepContinue: () {
+                if (_currentStep < 4) setState(() => _currentStep += 1);
+              },
+              onStepCancel: () {
+                if (_currentStep > 0) setState(() => _currentStep -= 1);
+              },
+              controlsBuilder: _controls,
+              steps: [
+                Step(
+                  title: Text(context.tr('Claim Details')),
+                  isActive: _currentStep >= 0,
+                  content: _buildDetails(),
                 ),
-                const SizedBox(width: 12),
-                if (_currentStep > 0)
-                  AppButton(
-                    variant: AppButtonVariant.secondary,
-                    onPressed: _isSubmitting ? null : details.onStepCancel,
-                    style: AppButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: Text(context.tr('Back')),
+                Step(
+                  title: Text(context.tr('Diagnosis')),
+                  isActive: _currentStep >= 1,
+                  content: _buildDiagnosis(),
+                ),
+                Step(
+                  title: Text(
+                    '${context.tr('Services')} (${_selectedServices.length})',
                   ),
+                  isActive: _currentStep >= 2,
+                  content: _buildServices(),
+                ),
+                Step(
+                  title: Text(
+                    '${context.tr('Items')} (${_selectedItems.length})',
+                  ),
+                  isActive: _currentStep >= 3,
+                  content: _buildItems(),
+                ),
+                Step(
+                  title: Text(context.tr('Review')),
+                  isActive: _currentStep >= 4,
+                  content: _buildReview(),
+                ),
               ],
             ),
-          );
-        },
-        steps: [
-          Step(
-            title: Text(context.tr('Claim Details')),
-            isActive: _currentStep >= 0,
-            content: _buildStep1FacilityInfo(),
-          ),
-          Step(
-            title: Text(context.tr('Diagnosis')),
-            isActive: _currentStep >= 1,
-            content: _buildStep2Diagnoses(),
-          ),
-          Step(
-            title: Text(
-              '${context.tr('Services')} (${_selectedServices.length})',
+    );
+  }
+
+  Widget _controls(BuildContext context, ControlsDetails details) {
+    final isLastStep = _currentStep == 4;
+    if (!isLastStep) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: AppButton(
+                variant: AppButtonVariant.primary,
+                onPressed: _isSubmitting ? null : details.onStepContinue,
+                child: Text(context.tr('Continue')),
+              ),
             ),
-            isActive: _currentStep >= 2,
-            content: _buildStep3Services(),
-          ),
-          Step(
-            title: Text('${context.tr('Items')} (${_selectedItems.length})'),
-            isActive: _currentStep >= 3,
-            content: _buildStep4Items(),
-          ),
-          Step(
-            title: Text(context.tr('Review')),
-            isActive: _currentStep >= 4,
-            content: _buildStep5Review(),
-          ),
+            if (_currentStep > 0) ...[
+              const SizedBox(width: 12),
+              AppButton(
+                variant: AppButtonVariant.secondary,
+                onPressed: _isSubmitting ? null : details.onStepCancel,
+                child: Text(context.tr('Back')),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    final Widget secondary;
+    if (_locked) {
+      secondary = AppButton(
+        variant: AppButtonVariant.secondary,
+        onPressed: _confirmArchive,
+        icon: const Icon(Icons.archive_outlined),
+        label: Text(context.tr('Archive Claim')),
+      );
+    } else if (_isEditing) {
+      secondary = AppButton(
+        variant: AppButtonVariant.secondary,
+        onPressed: _isSubmitting ? null : _confirmDelete,
+        icon: const Icon(Icons.delete_outline),
+        label: Text(context.tr('Delete Claim')),
+      );
+    } else {
+      secondary = AppButton(
+        variant: AppButtonVariant.secondary,
+        onPressed: _isSubmitting ? null : details.onStepCancel,
+        child: Text(context.tr('Back')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_locked)
+            AppButton(
+              variant: AppButtonVariant.primary,
+              onPressed: _isSubmitting ? null : _postClaim,
+              isLoading: _isSubmitting,
+              icon: const Icon(Icons.save_outlined),
+              label: Text(context.tr('Post Claim')),
+            ),
+          const SizedBox(height: 8),
+          secondary,
         ],
       ),
     );
   }
 
-  Widget _buildStep1FacilityInfo() {
-    final requirements =
-        ref.watch(claimFormRequirementsProvider).value ??
-        const ClaimFormRequirements();
-    final programs = ref.read(claimRepositoryProvider).getPrograms();
+  Widget _buildDetails() {
+    final programs = _repository.getEligiblePrograms();
+    final programValue = programs
+        .where((program) => program == _selectedProgram)
+        .firstOrNull;
+    final now = DateTime.now();
     return Column(
       children: [
-        AppTextField(
-          controller: _chfIdController,
-          decoration: InputDecoration(
-            labelText: '${context.tr('Insurance No')} *',
-            prefixIcon: const Icon(Icons.badge),
-          ),
-        ),
-        const SizedBox(height: 12),
-        AppTextField(
-          controller: _claimCodeController,
-          decoration: InputDecoration(
-            labelText: '${context.tr('Claim Code')} *',
-            prefixIcon: const Icon(Icons.tag),
-          ),
-        ),
-        const SizedBox(height: 12),
         AppTextField(
           controller: _healthFacilityController,
           readOnly: true,
+          maxLength: ClaimFormRules.facilityCodeMaxLength,
           decoration: InputDecoration(
-            labelText: '${context.tr('Health Facility Code')} *',
+            labelText: context.tr('Health Facility Code'),
             prefixIcon: const Icon(Icons.local_hospital),
-            helperText: context.tr(
-              'Services and items are filtered for this health facility',
+            counterText: '',
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_repository.adjustability('ClaimAdministrator') != 'N') ...[
+          AppTextField(
+            controller: _claimAdminController,
+            readOnly: true,
+            maxLength: ClaimFormRules.facilityCodeMaxLength,
+            decoration: InputDecoration(
+              labelText: context.tr('Claim Admin'),
+              prefixIcon: const Icon(Icons.person),
+              counterText: '',
             ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
         AppTextField(
-          controller: _claimAdminController,
-          readOnly: true,
+          controller: _chfIdController,
+          readOnly: _locked,
+          maxLength: ClaimFormRules.insureeNumberMaxLength,
           decoration: InputDecoration(
-            labelText: '${context.tr('Claim Admin')} *',
-            prefixIcon: const Icon(Icons.person),
+            labelText: context.tr('Insurance No'),
+            prefixIcon: const Icon(Icons.badge),
+            counterText: '',
+            suffixIcon: _locked
+                ? null
+                : IconButton(
+                    tooltip: context.tr('Scan QR Code'),
+                    icon: const Icon(Icons.qr_code_scanner),
+                    onPressed: _scanInsuree,
+                  ),
           ),
         ),
         const SizedBox(height: 12),
-        AppDropdownField<ClaimVisitType>(
-          value: _visitType,
-          decoration: InputDecoration(
-            labelText: '${context.tr('Visit Type')} *',
-            prefixIcon: const Icon(Icons.emergency),
-          ),
-          items: ClaimVisitType.values.map((vt) {
-            return DropdownMenuItem(value: vt, child: Text(vt.label));
-          }).toList(),
-          onChanged: (val) {
-            if (val != null) setState(() => _visitType = val);
-          },
+        AppDateField(
+          labelText: context.tr('Start Date'),
+          value: _startDate,
+          enabled: !_locked,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(now.year + 1, 12, 31),
+          onChanged: (date) => setState(() => _selectStartDate(date)),
+        ),
+        const SizedBox(height: 12),
+        AppDateField(
+          labelText: context.tr('End Date'),
+          value: _endDate,
+          enabled: !_locked,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(now.year + 1, 12, 31),
+          onChanged: (date) => setState(() => _selectEndDate(date)),
         ),
         const SizedBox(height: 12),
         AppDropdownField<ClaimProgram>(
-          value: _selectedProgram,
+          value: programValue,
+          enabled: !_locked && !_isEditing,
           decoration: InputDecoration(
-            labelText: '${context.tr('Program')} *',
+            labelText: context.tr('Program'),
             prefixIcon: const Icon(Icons.account_balance_outlined),
           ),
+          hint: programValue == null && _selectedProgram != null
+              ? Text(_selectedProgram!.name)
+              : null,
           items: programs
               .map(
-                (program) => DropdownMenuItem(
-                  value: program,
-                  child: Text('${program.code} — ${program.name}'),
+                (program) =>
+                    DropdownMenuItem(value: program, child: Text(program.name)),
+              )
+              .toList(growable: false),
+          onChanged: (program) {
+            if (program == null) return;
+            setState(() => _selectProgram(program));
+          },
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: AppTextField(
+                controller: _prefixController,
+                readOnly: _locked || !_isCheque,
+                decoration: InputDecoration(
+                  labelText: context.tr(_isCheque ? 'Cheque Number' : 'Prefix'),
+                  prefixIcon: Icon(
+                    _isCheque
+                        ? Icons.receipt_long_outlined
+                        : Icons.lock_outline,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: AppTextField(
+                controller: _claimCodeController,
+                readOnly: _locked,
+                maxLength: ClaimFormRules.claimCodeInputMaxLength,
+                decoration: InputDecoration(
+                  labelText: context.tr('Claim Code'),
+                  counterText: '',
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_selectedProgram?.isPal == true) ...[
+          const SizedBox(height: 12),
+          AppTextField(
+            controller: _testNumberController,
+            readOnly: _locked,
+            decoration: InputDecoration(
+              labelText: context.tr('Test Number'),
+              prefixIcon: const Icon(Icons.science_outlined),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(context.tr('TDR')),
+              const SizedBox(width: 12),
+              ChoiceChip(
+                label: Text(context.tr('Positive')),
+                selected: _tdr == true,
+                onSelected: _locked ? null : (_) => setState(() => _tdr = true),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text(context.tr('Negative')),
+                selected: _tdr == false,
+                onSelected: _locked
+                    ? null
+                    : (_) => setState(() => _tdr = false),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        AppDropdownField<ClaimVisitType>(
+          value: _visitType,
+          enabled: !_locked,
+          decoration: InputDecoration(
+            labelText: context.tr('Visit Type'),
+            prefixIcon: const Icon(Icons.emergency),
+          ),
+          items: ClaimVisitType.values
+              .map(
+                (type) => DropdownMenuItem(
+                  value: type,
+                  child: Text(context.tr(type.label)),
                 ),
               )
               .toList(growable: false),
-          onChanged: (program) => setState(() {
-            if (program == _selectedProgram) return;
-            _selectedProgram = program;
-            _selectedServices.clear();
-            _selectedItems.clear();
-          }),
-        ),
-        const SizedBox(height: 12),
-        AppTextField(
-          controller: _guaranteeNoController,
-          decoration: InputDecoration(
-            labelText: _requiredLabel(
-              _selectedProgram?.isChequeSante == true
-                  ? context.tr('Cheque number')
-                  : 'Guarantee No',
-              requirements.guaranteeNumber ||
-                  _selectedProgram?.isChequeSante == true,
-            ),
-            prefixIcon: const Icon(Icons.security),
-          ),
+          onChanged: (type) => setState(() => _visitType = type),
         ),
       ],
     );
   }
 
-  Widget _buildStep2Diagnoses() {
-    final repo = ref.read(claimRepositoryProvider);
-    final allDiagnoses = repo.getDiagnoses();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '${context.tr('Diagnosis')} *',
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        AppAutocompleteField<Diagnosis>(
-          key: ValueKey(_primaryDiagnosis?.code),
-          options: allDiagnoses,
-          initialValue: _primaryDiagnosis,
-          labelText: '${context.tr('Diagnosis')} *',
-          hintText: context.tr('Type an ICD code or diagnosis name'),
-          prefixIcon: const Icon(Icons.search),
-          displayStringForOption: (diagnosis) =>
-              '${diagnosis.code}: ${diagnosis.name}',
-          searchStringForOption: (diagnosis) =>
-              '${diagnosis.code} ${diagnosis.name}',
-          onSelected: (diagnosis) => setState(() {
-            _primaryDiagnosis = diagnosis;
-            _secondaryDiagnoses.removeWhere(
-              (secondary) => secondary.code == diagnosis.code,
-            );
-          }),
-          onCleared: () => setState(() => _primaryDiagnosis = null),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          _requiredLabel(
-            'Additional Diagnoses',
-            (ref.watch(claimFormRequirementsProvider).value ??
-                    const ClaimFormRequirements())
-                .secondaryDiagnosis,
-          ),
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        ..._secondaryDiagnoses.map(
-          (d) => ListTile(
-            leading: const Icon(
-              Icons.check_circle_outline,
-              color: CustomColors.BrandPurple,
-            ),
-            title: Text('${d.code}: ${d.name}'),
-            trailing: IconButton(
-              icon: const Icon(
-                Icons.delete_outline,
-                color: CustomColors.NavRed,
-              ),
-              onPressed: () => setState(() => _secondaryDiagnoses.remove(d)),
-            ),
-          ),
-        ),
-        AppButton(
-          variant: AppButtonVariant.secondary,
-          onPressed: () => _showAddDiagnosisDialog(allDiagnoses),
-          icon: const Icon(Icons.add),
-          label: Text(context.tr('Add Diagnosis')),
-        ),
-      ],
+  Widget _buildDiagnosis() {
+    return AppAutocompleteField<Diagnosis>(
+      key: ValueKey(_primaryDiagnosis?.code),
+      options: _repository.getDiagnoses(),
+      initialValue: _primaryDiagnosis,
+      enabled: !_locked,
+      labelText: context.tr('Diagnosis'),
+      hintText: context.tr('Type an ICD code or diagnosis name'),
+      prefixIcon: const Icon(Icons.search),
+      displayStringForOption: (diagnosis) =>
+          '${diagnosis.code}: ${diagnosis.name}',
+      searchStringForOption: (diagnosis) =>
+          '${diagnosis.code} ${diagnosis.name}',
+      onSelected: (diagnosis) => setState(() => _primaryDiagnosis = diagnosis),
+      onCleared: () => setState(() => _primaryDiagnosis = null),
     );
   }
 
-  Widget _buildStep3Services() {
-    final required =
-        (ref.watch(claimFormRequirementsProvider).value ??
-                const ClaimFormRequirements())
-            .medicalService;
+  Widget _buildServices() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppMoneySummaryRow(
-          label: _requiredLabel('Services', required),
-          value: 'Subtotal: ${_money.format(_servicesTotal)}',
+          label: context.tr('Services'),
+          value: _money.format(_servicesTotal),
           emphasized: true,
         ),
         const SizedBox(height: 8),
         if (_selectedServices.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16.0),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
               context.tr('No services added yet. Tap below to add a service.'),
               style: const TextStyle(color: Colors.grey),
             ),
-          )
-        else
-          ..._selectedServices.map(
-            (cs) => Card(
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              child: ListTile(
-                title: Text(cs.service.name),
-                subtitle: Text(
-                  'Qty: ${cs.quantity} × ${_money.format(cs.price)}',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _money.format(cs.total),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    IconButton(
+          ),
+        for (final service in _selectedServices)
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: ListTile(
+              title: Text('${service.service.code} — ${service.service.name}'),
+              subtitle: Text(
+                [
+                  '${service.quantity} × ${_money.format(service.price)}',
+                  for (final sub in service.packageEntries)
+                    if (sub.quantity > 0)
+                      '  ${sub.code}: ${sub.quantity} × ${sub.price}',
+                ].join('\n'),
+              ),
+              trailing: _locked
+                  ? Text(_money.format(service.total))
+                  : IconButton(
                       icon: const Icon(
                         Icons.delete_outline,
                         color: CustomColors.NavRed,
                       ),
                       onPressed: () =>
-                          setState(() => _selectedServices.remove(cs)),
+                          setState(() => _selectedServices.remove(service)),
                     ),
-                  ],
-                ),
-              ),
             ),
           ),
-        const SizedBox(height: 8),
-        AppButton(
-          variant: AppButtonVariant.primary,
-          onPressed: _showAddServiceDialog,
-          icon: const Icon(Icons.add_circle_outline),
-          label: Text(context.tr('Add Services')),
-        ),
+        if (!_locked) ...[
+          const SizedBox(height: 8),
+          AppButton(
+            variant: AppButtonVariant.primary,
+            onPressed: _addService,
+            icon: const Icon(Icons.add_circle_outline),
+            label: Text(context.tr('Add Services')),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildStep4Items() {
-    final required =
-        (ref.watch(claimFormRequirementsProvider).value ??
-                const ClaimFormRequirements())
-            .medicalItem;
+  Widget _buildItems() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppMoneySummaryRow(
-          label: _requiredLabel('Items', required),
-          value: 'Subtotal: ${_money.format(_itemsTotal)}',
+          label: context.tr('Items'),
+          value: _money.format(_itemsTotal),
           emphasized: true,
         ),
         const SizedBox(height: 8),
         if (_selectedItems.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16.0),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
               context.tr('No medications/items added yet.'),
               style: const TextStyle(color: Colors.grey),
             ),
-          )
-        else
-          ..._selectedItems.map(
-            (ci) => Card(
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              child: ListTile(
-                title: Text(ci.item.name),
-                subtitle: Text(
-                  'Qty: ${ci.quantity} × ${_money.format(ci.price)} (${ci.item.unit ?? "unit"})',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _money.format(ci.total),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    IconButton(
+          ),
+        for (final item in _selectedItems)
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: ListTile(
+              title: Text('${item.item.code} — ${item.item.name}'),
+              subtitle: Text('${item.quantity} × ${_money.format(item.price)}'),
+              trailing: _locked
+                  ? Text(_money.format(item.total))
+                  : IconButton(
                       icon: const Icon(
                         Icons.delete_outline,
                         color: CustomColors.NavRed,
                       ),
                       onPressed: () =>
-                          setState(() => _selectedItems.remove(ci)),
+                          setState(() => _selectedItems.remove(item)),
                     ),
-                  ],
-                ),
-              ),
             ),
           ),
-        const SizedBox(height: 8),
-        AppButton(
-          variant: AppButtonVariant.primary,
-          onPressed: _showAddItemDialog,
-          icon: const Icon(Icons.add_circle_outline),
-          label: Text(context.tr('Add Items')),
-        ),
+        if (!_locked) ...[
+          const SizedBox(height: 8),
+          AppButton(
+            variant: AppButtonVariant.primary,
+            onPressed: _addItem,
+            icon: const Icon(Icons.add_circle_outline),
+            label: Text(context.tr('Add Items')),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildStep5Review() {
+  Widget _buildReview() {
+    String date(DateTime? value) =>
+        value == null ? '' : value.toIso8601String().substring(0, 10);
+    final rows = <(String, String)>[
+      ('Claim Code', _prefixController.text + _claimCodeController.text),
+      ('Insurance No', _chfIdController.text),
+      ('Health Facility Code', _healthFacilityController.text),
+      ('Program', _selectedProgram?.name ?? ''),
+      ('Start Date', date(_startDate)),
+      ('End Date', date(_endDate)),
+      (
+        'Diagnosis',
+        _primaryDiagnosis == null
+            ? ''
+            : '${_primaryDiagnosis!.code} - ${_primaryDiagnosis!.name}',
+      ),
+      ('Visit Type', _visitType == null ? '' : context.tr(_visitType!.label)),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          color: CustomColors.SuccessGreen.withValues(alpha: 0.1),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              children: [
-                Text(
-                  context.tr('Total Claim Amount'),
-                  style: const TextStyle(fontSize: 14, color: Colors.grey),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    _money.format(_grandTotal),
-                    maxLines: 1,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: CustomColors.SuccessGreen,
-                    ),
-                  ),
-                ),
-                const Divider(),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 16,
-                  runSpacing: 6,
-                  children: [
-                    Text(
-                      '${context.tr('Services')}: ${_money.format(_servicesTotal)}',
-                    ),
-                    Text(
-                      '${context.tr('Medications')}: ${_money.format(_itemsTotal)}',
-                    ),
-                  ],
-                ),
-              ],
-            ),
+        AppMoneySummaryRow(
+          label: context.tr('Total Claim Amount'),
+          value: _money.format(_grandTotal),
+          emphasized: true,
+        ),
+        for (final (label, value) in rows)
+          ListTile(
+            dense: true,
+            title: Text(context.tr(label)),
+            subtitle: Text(value),
           ),
-        ),
-        const SizedBox(height: 12),
-        ListTile(
-          dense: true,
-          title: Text(context.tr('Insurance No')),
-          subtitle: Text(_chfIdController.text),
-        ),
-        ListTile(
-          dense: true,
-          title: Text(context.tr('Health Facility Code')),
-          subtitle: Text(_healthFacilityController.text),
-        ),
-        ListTile(
-          dense: true,
-          title: Text(context.tr('Program')),
-          subtitle: Text(
-            _selectedProgram == null
-                ? context.tr('None')
-                : '${_selectedProgram!.code} — ${_selectedProgram!.name}',
-          ),
-        ),
-        ListTile(
-          dense: true,
-          title: Text(context.tr('Diagnosis')),
-          subtitle: Text(
-            _primaryDiagnosis != null
-                ? '${_primaryDiagnosis!.code} - ${_primaryDiagnosis!.name}'
-                : 'None',
-          ),
-        ),
-        ListTile(
-          dense: true,
-          title: Text(context.tr('Visit Type')),
-          subtitle: Text(_visitType.label),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: CustomColors.BrandPurple.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: CustomColors.BrandPurple.withValues(alpha: 0.2),
-            ),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.offline_bolt_outlined,
-                color: CustomColors.BrandPurple,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  context.tr(
-                    'Offline Mode: the claim can be stored locally and uploaded later.',
-                  ),
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
 
-  void _showAddDiagnosisDialog(List<Diagnosis> allDiagnoses) {
-    final pendingDiagnoses = List<Diagnosis>.of(_secondaryDiagnoses);
-    showAppBottomSheet(
-      context: context,
-      heightFactor: 0.62,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final availableDiagnoses = allDiagnoses.where(
-            (diagnosis) =>
-                _primaryDiagnosis?.code != diagnosis.code &&
-                !pendingDiagnoses.any((item) => item.code == diagnosis.code),
-          );
-          return AppSheetContent(
-            title: Text(context.tr('Add Diagnosis')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  context.tr(
-                    'Search by ICD-10 code or diagnosis name. Select as many as needed, then press Done.',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                AppAutocompleteField<Diagnosis>(
-                  key: ValueKey(pendingDiagnoses.length),
-                  options: availableDiagnoses,
-                  labelText: context.tr('Diagnosis'),
-                  hintText: context.tr('Type an ICD code or diagnosis name'),
-                  prefixIcon: const Icon(Icons.search),
-                  displayStringForOption: (diagnosis) =>
-                      '${diagnosis.code}: ${diagnosis.name}',
-                  searchStringForOption: (diagnosis) =>
-                      '${diagnosis.code} ${diagnosis.name}',
-                  onSelected: (diagnosis) =>
-                      setModalState(() => pendingDiagnoses.add(diagnosis)),
-                ),
-                if (pendingDiagnoses.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    '${context.tr('Selected')} (${pendingDiagnoses.length})',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: pendingDiagnoses
-                        .map(
-                          (diagnosis) => InputChip(
-                            label: Text('${diagnosis.code}: ${diagnosis.name}'),
-                            onDeleted: () => setModalState(
-                              () => pendingDiagnoses.remove(diagnosis),
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              AppButton(
-                variant: AppButtonVariant.text,
-                onPressed: () => Navigator.pop(ctx),
-                label: Text(context.tr('Cancel')),
-              ),
-              AppButton(
-                onPressed: () {
-                  setState(() {
-                    _secondaryDiagnoses
-                      ..clear()
-                      ..addAll(pendingDiagnoses);
-                  });
-                  Navigator.pop(ctx);
-                },
-                label: Text(
-                  '${context.tr('Done')} (${pendingDiagnoses.length})',
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
+  List<MedicalService> _programServices() {
+    final program = _selectedProgram;
+    return program == null ? const [] : _repository.servicesForProgram(program);
   }
 
-  void _showAddServiceDialog() {
-    final programCode = _selectedProgram?.code;
-    final services = ref
-        .read(claimRepositoryProvider)
-        .getAvailableServices()
-        .where(
-          (service) =>
-              programCode != null &&
-              (service.programCode == null ||
-                  service.programCode == programCode),
-        )
-        .toList(growable: false);
-    MedicalService? selectedService;
-    int quantity = 1;
-
-    showAppBottomSheet(
-      context: context,
-      heightFactor: 0.62,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => AppSheetContent(
-          title: Text(context.tr('Add Medical Service')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppAutocompleteField<MedicalService>(
-                options: services,
-                minSearchLength: 2,
-                maxResults: 50,
-                labelText: context.tr('Medical Service'),
-                hintText: context.tr('Type a service name or code'),
-                prefixIcon: const Icon(Icons.medical_services_outlined),
-                displayStringForOption: (service) =>
-                    '${service.code} — ${service.name} (${_money.format(service.price)})',
-                searchStringForOption: (service) =>
-                    '${service.code} ${service.name} ${service.category ?? ''}',
-                onSelected: (service) =>
-                    setModalState(() => selectedService = service),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(context.tr('Quantity:')),
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.remove),
-                        onPressed: quantity > 1
-                            ? () => setModalState(() => quantity--)
-                            : null,
-                      ),
-                      Text(
-                        '$quantity',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add),
-                        onPressed: () => setModalState(() => quantity++),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            AppButton(
-              variant: AppButtonVariant.text,
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(context.tr('Cancel')),
-            ),
-            AppButton(
-              variant: AppButtonVariant.primary,
-              onPressed: selectedService == null
-                  ? null
-                  : () {
-                      setState(() {
-                        _selectedServices.add(
-                          ClaimedService(
-                            service: selectedService!,
-                            quantity: quantity,
-                          ),
-                        );
-                      });
-                      Navigator.pop(ctx);
-                    },
-              child: Text(context.tr('Add')),
-            ),
-          ],
-        ),
-      ),
-    );
+  List<MedicationItem> _programItems() {
+    final program = _selectedProgram;
+    return program == null ? const [] : _repository.itemsForProgram(program);
   }
 
-  void _showAddItemDialog() {
-    final programCode = _selectedProgram?.code;
-    final items = ref
-        .read(claimRepositoryProvider)
-        .getAvailableItems()
-        .where(
-          (item) =>
-              programCode != null &&
-              (item.programCode == null || item.programCode == programCode),
-        )
-        .toList(growable: false);
-    MedicationItem? selectedItem;
-    int quantity = 1;
-
-    showAppBottomSheet(
+  Future<void> _addService() async {
+    final service = await showAddServiceSheet(
       context: context,
-      heightFactor: 0.62,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => AppSheetContent(
-          title: Text(context.tr('Add Medication / Item')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppAutocompleteField<MedicationItem>(
-                options: items,
-                minSearchLength: 2,
-                maxResults: 50,
-                labelText: context.tr('Medication / Item'),
-                hintText: context.tr('Type an item name or code'),
-                prefixIcon: const Icon(Icons.medication_outlined),
-                displayStringForOption: (item) =>
-                    '${item.code} — ${item.name} (${_money.format(item.price)})',
-                searchStringForOption: (item) =>
-                    '${item.code} ${item.name} ${item.unit ?? ''}',
-                onSelected: (item) => setModalState(() => selectedItem = item),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(context.tr('Quantity:')),
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.remove),
-                        onPressed: quantity > 1
-                            ? () => setModalState(() => quantity--)
-                            : null,
-                      ),
-                      Text(
-                        '$quantity',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add),
-                        onPressed: () => setModalState(() => quantity++),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            AppButton(
-              variant: AppButtonVariant.text,
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(context.tr('Cancel')),
-            ),
-            AppButton(
-              variant: AppButtonVariant.primary,
-              onPressed: selectedItem == null
-                  ? null
-                  : () {
-                      setState(() {
-                        _selectedItems.add(
-                          ClaimedItem(item: selectedItem!, quantity: quantity),
-                        );
-                      });
-                      Navigator.pop(ctx);
-                    },
-              child: Text(context.tr('Add')),
-            ),
-          ],
-        ),
-      ),
+      services: _programServices(),
+      formatMoney: _money.format,
     );
+    if (service != null && mounted) {
+      setState(() => _selectedServices.add(service));
+    }
+  }
+
+  Future<void> _addItem() async {
+    final item = await showAddItemSheet(
+      context: context,
+      items: _programItems(),
+      formatMoney: _money.format,
+    );
+    if (item != null && mounted) setState(() => _selectedItems.add(item));
   }
 }

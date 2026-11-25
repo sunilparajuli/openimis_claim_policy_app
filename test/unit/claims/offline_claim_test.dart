@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openimis_claim_policy_app/feature/claims/data/offline/claim_sqlite_database.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/claim_service_item_model.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/claim_submission_model.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/diagnosis_model.dart';
-import 'package:openimis_claim_policy_app/feature/claims/models/claim_program.dart';
 import 'package:openimis_claim_policy_app/feature/claims/repositories/claim_repository.dart';
 import 'package:openimis_claim_policy_app/feature/claims/repositories/offline_claim_repository.dart';
 import 'package:openimis_claim_policy_app/feature/shared/widgets/shimmer_loading.dart';
@@ -14,31 +14,18 @@ class MockRemoteClaimRepository implements ClaimRepository {
   final List<ClaimSubmission> submittedClaims = [];
 
   @override
-  Future<bool> submitClaim(ClaimSubmission claim) async {
-    if (submitSuccess) {
-      submittedClaims.add(claim);
-      return true;
+  Future<ClaimUploadOutcome> uploadClaim(ClaimSubmission claim) async {
+    if (!submitSuccess) {
+      return const ClaimUploadOutcome.failure(
+        ClaimUploadMessages.claimNumberExists,
+      );
     }
-    return false;
+    submittedClaims.add(claim);
+    return const ClaimUploadOutcome.success();
   }
 
   @override
-  List<Diagnosis> getDiagnoses() => [];
-
-  @override
-  List<MedicalService> getAvailableServices() => [];
-
-  @override
-  List<MedicationItem> getAvailableItems() => [];
-
-  @override
-  List<ClaimProgram> getPrograms() => [];
-
-  @override
-  bool containsDiagnosis(Diagnosis diagnosis) => false;
-
-  @override
-  bool containsProgram(ClaimProgram program) => false;
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -86,7 +73,7 @@ void main() {
         final initialCount = await repo.countPendingClaims();
 
         final claim1 = createSampleSubmission('CLM-TEST-001');
-        await repo.saveClaim(claim1, isPending: true);
+        await repo.saveClaim(claim1);
 
         final countAfter = await repo.countPendingClaims();
         expect(countAfter, equals(initialCount + 1));
@@ -108,7 +95,7 @@ void main() {
         final mockRemote = MockRemoteClaimRepository();
 
         final claim2 = createSampleSubmission('CLM-SYNC-002');
-        await repo.saveClaim(claim2, isPending: true);
+        await repo.saveClaim(claim2);
 
         final result = await repo.syncAllPendingClaims(mockRemote);
         expect(result.syncedCount, greaterThanOrEqualTo(1));
@@ -163,6 +150,59 @@ void main() {
       final remaining = await repo.getPendingClaims();
       expect(remaining.any((record) => record.claimCode == firstCode), isFalse);
       expect(remaining.any((record) => record.claimCode == secondCode), isTrue);
+    });
+  });
+
+  group('APK listing tabs, delete, archive, failures', () {
+    test('accepted claims leave Entered; archive hides them', () async {
+      final repo = OfflineClaimRepository(ClaimSqliteDatabase.inMemory());
+      final uuid = await repo.saveClaim(createSampleSubmission('TAB-1'));
+      await repo.saveClaim(createSampleSubmission('TAB-2'));
+      expect(
+        (await repo.getClaimsForTab(
+          ClaimListTab.entered,
+        )).map((c) => c.claimCode),
+        containsAll(['TAB-1', 'TAB-2']),
+      );
+      final pending = await repo.getPendingClaims();
+      await repo.syncPendingClaims(
+        pending.where((c) => c.claimUuid == uuid),
+        MockRemoteClaimRepository(),
+      );
+      expect(
+        (await repo.getClaimsForTab(
+          ClaimListTab.accepted,
+        )).map((c) => c.claimCode),
+        ['TAB-1'],
+      );
+      final counts = await repo.getClaimCounts();
+      expect((counts.accepted, counts.pending, counts.rejected), (1, 1, 0));
+      await repo.archiveClaim(uuid);
+      expect(await repo.getClaimsForTab(ClaimListTab.accepted), isEmpty);
+    });
+
+    test('failed upload stays Entered with the APK message', () async {
+      final repo = OfflineClaimRepository(ClaimSqliteDatabase.inMemory());
+      await repo.saveClaim(createSampleSubmission('FAIL-1'));
+      final result = await repo.syncAllPendingClaims(
+        MockRemoteClaimRepository()..submitSuccess = false,
+      );
+      expect(result.failures.single.claimCode, 'FAIL-1');
+      expect(result.failures.single.message, 'Claim number already exists');
+      expect(
+        (await repo.getClaimsForTab(ClaimListTab.entered)).single.uploadStatus,
+        'Error',
+      );
+    });
+
+    test('editing keeps the UUID; delete removes the claim', () async {
+      final repo = OfflineClaimRepository(ClaimSqliteDatabase.inMemory());
+      final uuid = await repo.saveClaim(createSampleSubmission('EDIT-1'));
+      await repo.saveClaim(createSampleSubmission('EDIT-2'), claimUuid: uuid);
+      final stored = await repo.getClaim(uuid);
+      expect(stored?.submission?.claimCode, 'EDIT-2');
+      await repo.deleteClaim(uuid);
+      expect(await repo.getClaim(uuid), isNull);
     });
   });
 

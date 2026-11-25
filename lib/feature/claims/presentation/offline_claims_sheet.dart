@@ -11,6 +11,8 @@ import 'package:openimis_claim_policy_app/feature/claims/repositories/claim_repo
 import 'package:openimis_claim_policy_app/feature/claims/repositories/offline_claim_repository.dart';
 import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.dart';
 import 'package:openimis_claim_policy_app/feature/claims/services/claim_xml_archive_exporter.dart';
+import 'package:openimis_claim_policy_app/feature/settings/data/archive_password_store.dart';
+import 'package:openimis_claim_policy_app/feature/shared/providers/user_session_provider.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -72,12 +74,20 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
     if (mounted) {
       setState(() => _isSyncing = false);
       final allSucceeded = result.failedCount == 0;
+      // APK upload result: one "<claim code> : <message>" line per failure.
+      final failures = result.failures
+          .map(
+            (failure) =>
+                '${failure.claimCode} : ${context.tr(failure.message)}'
+                '${failure.detail == null ? '' : '\n${failure.detail}'}',
+          )
+          .join('\n');
       showAppFeedbackDialog(
         context: context,
         type: allSucceeded ? AppFeedbackType.success : AppFeedbackType.warning,
         message: allSucceeded
             ? 'Upload complete: ${result.syncedCount} selected claim(s) uploaded.'
-            : 'Upload completed with errors: ${result.syncedCount} uploaded, ${result.failedCount} failed.',
+            : 'Upload completed with errors: ${result.syncedCount} uploaded, ${result.failedCount} failed.\n$failures',
       );
     }
   }
@@ -100,13 +110,20 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
     }
     setState(() => _isSyncing = true);
     try {
-      final bytes = const ClaimXmlArchiveExporter().export(submissions);
+      final password = await ref.read(
+        archivePasswordProvider(ArchivePasswordKind.claimsZip).future,
+      );
+      final bytes = ClaimXmlArchiveExporter(
+        password: password,
+      ).export(submissions);
       final directory = await getTemporaryDirectory();
-      final timestamp = DateTime.now().toUtc().toIso8601String().replaceAll(
+      final timestamp = DateTime.now().toIso8601String().replaceAll(
         RegExp(r'[^0-9]'),
         '',
       );
-      final file = File('${directory.path}/Claims_$timestamp.zip');
+      final admin = ref.read(userSessionProvider).value?.claimAdminCode ?? '';
+      // APK file name: Claims_<claim admin>_<date>.zip
+      final file = File('${directory.path}/Claims_${admin}_$timestamp.zip');
       await file.writeAsBytes(bytes, flush: true);
       await ref
           .read(offlineClaimRepositoryProvider)

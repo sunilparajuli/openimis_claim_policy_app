@@ -1,0 +1,12 @@
+{
+ "chequeimportline": {
+  "edges": [
+   {
+    "node": {
+     "chequeImportLineCode": "CHQ123456",
+     "chequeImportLineStatus": "Used"
+    }
+   }
+  ]
+ }
+}

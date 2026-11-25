@@ -1,3 +1,4 @@
+import 'package:openimis_claim_policy_app/data/remote/api/api_endpoints.dart';
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
@@ -7,7 +8,7 @@ import 'package:openimis_claim_policy_app/data/local/csu_master_data_cache.dart'
 import 'package:openimis_claim_policy_app/data/remote/api/service/http_service.dart';
 import 'package:openimis_claim_policy_app/feature/shared/models/csu_master_data.dart';
 
-const csuMasterDataEndpoint = 'api/tools/extracts/download_master_data';
+const csuMasterDataEndpoint = ApiEndpoints.masterData;
 
 class CsuMasterDataRepository {
   CsuMasterDataRepository(this._http, this._cache);

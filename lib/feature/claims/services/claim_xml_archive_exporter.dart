@@ -35,7 +35,7 @@ class ClaimXmlArchiveExporter {
       'HFCode': claim.healthFacility,
       'ClaimAdmin': claim.claimAdmin,
       'ClaimCode': claim.claimCode,
-      'Program': claim.program?.code,
+      'Program': claim.program?.name,
       'GuaranteeNumber': claim.guaranteeNo,
       'CHFID': claim.insureeChfId,
       'StartDate': _date(claim.startDate),
@@ -48,6 +48,9 @@ class ClaimXmlArchiveExporter {
             ? secondary[index].code
             : null,
       'VisitType': claim.visitType.code,
+      'ClaimPrefix': claim.claimPrefix,
+      'TestNumber': claim.testNumber ?? '',
+      'Tdr': claim.tdr?.toString() ?? '',
     };
     final buffer = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Claim>',
@@ -64,13 +67,36 @@ class ClaimXmlArchiveExporter {
     }
     buffer.write('</Items><Services>');
     for (final entry in claim.services) {
-      _writeObject(buffer, 'Service', {
+      buffer.write('<Service>');
+      _writeFields(buffer, {
         'ServiceCode': entry.service.code,
         'ServicePrice': entry.price.toStringAsFixed(2),
         'ServiceQuantity': entry.quantity,
-        'ServicePackageType': entry.service.category,
+        'ServicePackageType': entry.packageType,
         'ServiceId': entry.service.id,
       });
+      // APK export turns `SubServicesItems` into capitalised
+      // `serviceServiceSet` / `serviceItemSet` arrays (XmlUtils).
+      if (entry.packageEntries.isNotEmpty) {
+        buffer.write('<ServiceServiceSet>');
+        for (final sub in entry.subServices) {
+          _writeObject(buffer, 'ServiceServiceSet', {
+            'SubServiceCode': sub.code,
+            'QtyAsked': sub.quantity,
+            'PriceAsked': sub.price,
+          });
+        }
+        buffer.write('</ServiceServiceSet><ServiceItemSet>');
+        for (final sub in entry.subItems) {
+          _writeObject(buffer, 'ServiceItemSet', {
+            'SubItemCode': sub.code,
+            'QtyAsked': sub.quantity,
+            'PriceAsked': sub.price,
+          });
+        }
+        buffer.write('</ServiceItemSet>');
+      }
+      buffer.write('</Service>');
     }
     buffer.write('</Services></Claim>');
     return buffer.toString();
@@ -82,6 +108,11 @@ class ClaimXmlArchiveExporter {
     Map<String, Object?> values,
   ) {
     output.write('<$name>');
+    _writeFields(output, values);
+    output.write('</$name>');
+  }
+
+  static void _writeFields(StringBuffer output, Map<String, Object?> values) {
     for (final entry in values.entries) {
       if (entry.value == null) continue;
       output
@@ -89,7 +120,6 @@ class ClaimXmlArchiveExporter {
         ..write(_escape(entry.value.toString()))
         ..write('</${entry.key}>');
     }
-    output.write('</$name>');
   }
 
   static String _escape(String value) =>

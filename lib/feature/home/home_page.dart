@@ -19,6 +19,8 @@ import 'package:openimis_claim_policy_app/feature/policies/presentation/reports_
 import 'package:openimis_claim_policy_app/feature/shared/presentation/about_openimis_page.dart';
 import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.dart';
 import 'package:openimis_claim_policy_app/feature/home/widgets/csu_workspace_panel.dart';
+import 'package:openimis_claim_policy_app/feature/home/providers/home_dashboard_counts_provider.dart';
+import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
 
 @RoutePage()
 class HomePage extends ConsumerStatefulWidget {
@@ -429,57 +431,83 @@ class _HomePageState extends ConsumerState<HomePage> {
   // Labels mirror Claims content_main.xml and Policies home_content.xml.
   // Server/local policy totals are not yet connected; never present demo counts as data.
   Widget _buildKpiDashboard(BuildContext context) {
+    final claims = ref.watch(claimDashboardCountsProvider).value;
+    final policies = ref.watch(policyDashboardCountsProvider).value;
+    final money = ref.watch(moneyFormatterProvider);
+    String count(int? value) => value?.toString() ?? '—';
     final metrics = [
       (
         context.tr('Accepted'),
         Icons.check_circle_outline,
         CustomColors.SuccessGreen,
+        count(claims?.accepted),
       ),
-      (context.tr('Rejected'), Icons.cancel_outlined, CustomColors.NavRed),
+      (
+        context.tr('Rejected'),
+        Icons.cancel_outlined,
+        CustomColors.NavRed,
+        count(claims?.rejected),
+      ),
       (
         context.tr('Pending'),
         Icons.pending_actions_outlined,
         CustomColors.ExpiryOrange,
+        count(claims?.pending),
       ),
       (
         context.tr('Total Families'),
         Icons.family_restroom,
         CustomColors.BrandPurple,
+        count(policies?.families),
       ),
       (
         context.tr('Edited Families'),
         Icons.edit_outlined,
         CustomColors.BrandPurple,
+        count(policies?.editedFamilies),
       ),
       (
         context.tr('Total Insurees'),
         Icons.people_outline,
         CustomColors.BrandPurple,
+        count(policies?.insurees),
       ),
       (
         context.tr('Edited Insurees'),
         Icons.person_outline,
         CustomColors.BrandPurple,
+        count(policies?.editedInsurees),
       ),
       (
         context.tr('Total Policies'),
         Icons.policy_outlined,
         CustomColors.BrandPurple,
+        count(policies?.policies),
       ),
       (
         context.tr('Total Contributions'),
         Icons.payments_outlined,
         CustomColors.SuccessGreen,
+        count(policies?.premiums),
       ),
       (
         context.tr('Total Amount'),
         Icons.account_balance_wallet_outlined,
         CustomColors.SuccessGreen,
+        policies?.premiumAmount == null
+            ? '—'
+            : money.format(policies!.premiumAmount),
       ),
     ];
+    final hasMissingTotals = metrics.any((metric) => metric.$4 == '—');
     return ExpansionTile(
       key: const PageStorageKey('home_dashboard'),
       initiallyExpanded: false,
+      onExpansionChanged: (expanded) {
+        if (!expanded) return;
+        ref.invalidate(claimDashboardCountsProvider);
+        ref.invalidate(policyDashboardCountsProvider);
+      },
       tilePadding: EdgeInsets.zero,
       shape: const Border(),
       collapsedShape: const Border(),
@@ -521,7 +549,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    '—',
+                                    metrics[row + column].$4,
                                     style: Theme.of(context)
                                         .textTheme
                                         .headlineSmall
@@ -538,11 +566,12 @@ class _HomePageState extends ConsumerState<HomePage> {
               ],
             ),
           ),
-        Text(
-          context.tr(
-            '— Totals are not available until reporting data is connected.',
+        if (hasMissingTotals)
+          Text(
+            context.tr(
+              '— Totals are not available until reporting data is connected.',
+            ),
           ),
-        ),
       ],
     );
   }

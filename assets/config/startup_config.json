@@ -1,0 +1,22 @@
+{
+  "loginBackground": {
+    "enabled": true,
+    "asset": "assets/images/login-background.jpg"
+  },
+  "loginLogo": {
+    "enabled": true,
+    "asset": "assets/images/openimis-logo.png"
+  },
+  "onboarding": {
+    "enabled": true,
+    "asset": "assets/lottie/openimis-logo.json"
+  },
+  "settings": {
+    "enabled": false,
+    "asset": "assets/images/openimis-logo.png"
+  },
+  "splash": {
+    "enabled": true,
+    "asset": "assets/images/openimis-logo.png"
+  }
+}

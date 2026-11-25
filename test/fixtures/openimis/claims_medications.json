@@ -1,0 +1,22 @@
+{
+ "medicalItems": {
+  "pageInfo": {
+   "hasNextPage": false
+  },
+  "edges": [
+   {
+    "node": {
+     "id": "SXRlbUdRTFR5cGU6MjAwMQ==",
+     "code": "PARA",
+     "name": "Paracetamol",
+     "type": "D",
+     "price": "100.00",
+     "careType": "B",
+     "program": {
+      "idProgram": "1"
+     }
+    }
+   }
+  ]
+ }
+}

@@ -103,6 +103,8 @@ Important remaining Claims UI work:
 - Typed GraphQL contracts cover family, insuree, policy, and insuree update.
 - CSU and HIV open distinct master-data-backed workflows.
 - New enrolments are persisted in SQLite and survive app restarts.
+- Household heads and dependents support camera/gallery photos; compressed
+  Base64 photo data is retained offline and included during synchronization.
 - Synchronization order is family, members, then policies.
 - MutationLog is polled and retry safety checks existing families/policies.
 - Family dependents use downloaded relationship and gender identifiers.

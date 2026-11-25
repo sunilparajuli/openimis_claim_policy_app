@@ -66,7 +66,7 @@ void main() {
     expect(archive.files.single.name, startsWith('Claim_HF1_CLM_001_'));
     final xml = utf8.decode(archive.files.single.content as List<int>);
     expect(xml, contains('<Claim><Details>'));
-    expect(xml, contains('<Program>CCS</Program>'));
+    expect(xml, contains('<Program>Chèque Santé</Program>'));
     expect(xml, contains('<GuaranteeNumber>CC240524</GuaranteeNumber>'));
     expect(xml, contains('<CHFID>120902348063480</CHFID>'));
     expect(xml, contains('<ClaimCode>CLM&amp;001</ClaimCode>'));

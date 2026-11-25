@@ -56,27 +56,34 @@ void main() {
     expect(result.administrator.healthFacilityCode, 'RAHOS001');
     expect(result.administrator.healthFacilityName, 'Rapta District Hospital');
     expect(result.diagnoses, isNotEmpty);
-    expect(result.services, hasLength(30001));
-    expect(result.items, hasLength(30001));
+    // Demo server pages GetServices / GetMedications by offset (+100).
+    expect(result.services, hasLength(250));
+    expect(result.items, hasLength(150));
     expect(result.programs.map((program) => program.code), [
       'CSU',
       'CCS',
       'VIH',
+      'PAL',
     ]);
+    // Price-list price wins for services; items keep GetMedications price.
     expect(result.services.singleWhere((item) => item.code == 'A1').price, 15);
     expect(result.items.singleWhere((item) => item.code == '0176').price, 2.5);
     expect(
       result.services
           .singleWhere((item) => item.code == 'SHARED-CCS')
-          .programCode,
-      'CCS',
+          .programId,
+      '2',
     );
     expect(
-      result.items
-          .singleWhere((item) => item.code == 'SHARED-ITEM-CCS')
-          .programCode,
-      'CCS',
+      result.services.singleWhere((item) => item.code == 'PKG01').subItems,
+      hasLength(1),
     );
+    expect(result.eligiblePrograms.map((p) => p.code), [
+      'CSU',
+      'CCS',
+      'VIH',
+      'PAL',
+    ]);
     expect(store.value, same(result));
     expect(
       store.value?.administrator.healthFacilityCode,

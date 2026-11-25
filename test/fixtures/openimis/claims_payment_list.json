@@ -1,0 +1,53 @@
+{
+ "claimAdmins": {
+  "edges": [
+   {
+    "node": {
+     "id": "Q2xhaW1BZG1pbkdRTFR5cGU6NDE=",
+     "code": "CA0001",
+     "healthFacility": {
+      "id": "SGVhbHRoRmFjaWxpdHlHUUxUeXBlOjMx",
+      "code": "HF0001",
+      "name": "Hopital de district",
+      "servicesPricelist": {
+       "details": {
+        "edges": [
+         {
+          "node": {
+           "service": {
+            "code": "CONS",
+            "name": "Consultation",
+            "price": "1200.00",
+            "program": {
+             "idProgram": "1"
+            }
+           }
+          }
+         }
+        ]
+       }
+      },
+      "itemsPricelist": {
+       "details": {
+        "edges": [
+         {
+          "node": {
+           "item": {
+            "code": "PARA",
+            "name": "Paracetamol",
+            "price": "99.00",
+            "program": {
+             "idProgram": "1"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ }
+}

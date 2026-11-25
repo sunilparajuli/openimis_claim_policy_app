@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:openimis_claim_policy_app/feature/claims/data/demo/claims_demo_server.dart';
 
 /// Local openIMIS responses used only when `DATA_MODE=demo`.
 class OpenImisMockInterceptor implements Interceptor {
@@ -318,6 +319,21 @@ class OpenImisMockInterceptor implements Interceptor {
       final document = options.data is Map
           ? (options.data as Map)['query']?.toString() ?? ''
           : '';
+      // Claims operations (APK GetServices, GetClaims, ...) are answered by
+      // the claims feature's demo server.
+      final claimsData = claimsDemoGraphQLData(
+        document,
+        options.data is Map ? (options.data as Map)['variables'] as Map? : null,
+      );
+      if (claimsData != null) {
+        return handler.resolve(
+          Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: {'data': claimsData},
+          ),
+        );
+      }
       if (document.contains('ClaimDiagnoses')) {
         return handler.resolve(
           Response<Map<String, dynamic>>(

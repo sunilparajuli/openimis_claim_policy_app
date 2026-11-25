@@ -1,6 +1,8 @@
+import 'package:openimis_claim_policy_app/data/remote/api/api_endpoints.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openimis_claim_policy_app/data/remote/api/providers/http_service_provider.dart';
 import 'package:openimis_claim_policy_app/data/remote/api/service/http_service.dart';
+import 'package:openimis_claim_policy_app/data/remote/json_read.dart';
 import 'package:openimis_claim_policy_app/feature/login/models/login_request_model.dart';
 
 final openImisAuthRepositoryProvider = Provider<OpenImisAuthRepository>(
@@ -22,15 +24,15 @@ class OpenImisAuthRepository {
 
   Future<OpenImisAuthResult> login(LoginRequestModel request) async {
     final response = await _http.post<Map<String, dynamic>>(
-      'api/api_fhir_r4/login/',
+      ApiEndpoints.login,
       data: {'username': request.userName.trim(), 'password': request.password},
     );
-    final body = response.data;
-    final token = body?['token']?.toString();
-    final expiresOn = body?['exp'];
-    if (token == null || token.isEmpty || expiresOn is! num) {
+    final body = jsonMap(response.data);
+    final token = jsonString(body?['token']);
+    final expiresOn = jsonInt(body?['exp']);
+    if (token == null || expiresOn == null) {
       throw const FormatException('Invalid login response from openIMIS.');
     }
-    return OpenImisAuthResult(token: token, expiresOn: expiresOn.toInt());
+    return OpenImisAuthResult(token: token, expiresOn: expiresOn);
   }
 }

@@ -1,105 +1,85 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openimis_claim_policy_app/feature/policies/data/offline/policy_enrollment_database.dart';
 import 'package:openimis_claim_policy_app/feature/policies/models/offline_policy_enrollment.dart';
 import 'package:openimis_claim_policy_app/feature/policies/models/policy_enrollment.dart';
 
-void main() {
-  test('offline CSU/HIV enrolment payload survives JSON persistence', () {
-    final original = OfflinePolicyEnrollment(
-      id: 'enrollment-1',
-      family: PolicyFamilyDraft(
-        application: PolicyApplication.hiv,
-        locationId: 8,
-        head: PolicyInsureeDraft(
-          chfId: 'TARV-001',
-          lastName: 'Doe',
-          otherNames: 'Jane',
-          genderId: 'F',
-          dateOfBirth: DateTime(1992, 3, 4),
-          isHead: true,
-        ),
-      ),
-      members: [
-        PolicyInsureeDraft(
-          chfId: 'TARV-002',
-          lastName: 'Doe',
-          otherNames: 'John',
-          genderId: 'M',
-          dateOfBirth: DateTime(2012, 5, 6),
-          relationshipId: 2,
-        ),
-      ],
-      policies: [
-        PolicyDraft(
-          familyId: 0,
-          enrolmentDate: DateTime(2026, 1, 1),
-          startDate: DateTime(2026, 1, 1),
-          expiryDate: DateTime(2026, 12, 31),
-          value: 1000,
-          productId: 5,
-          officerId: 6,
-          productCode: 'VIH1',
-        ),
-      ],
-      createdAt: DateTime.utc(2026, 1, 1),
-    );
+import 'policy_test_fakes.dart';
 
-    final restored = OfflinePolicyEnrollment.fromJson(
-      Map<String, dynamic>.from(
-        jsonDecode(jsonEncode(original.toJson())) as Map,
-      ),
+void main() {
+  test('v3 payload round-trips premiums, cascade and optional identity', () {
+    final original = enrollment('e1').copyWith(
+      family: enrollment(
+        'e1',
+      ).family.copyWith(regionId: 1, districtId: 2, wardId: 3),
     );
-    expect(restored.family.application, PolicyApplication.hiv);
-    expect(restored.family.head.chfId, 'TARV-001');
-    expect(restored.members.single.relationshipId, 2);
-    expect(restored.policies.single.productId, 5);
-    expect(restored.policies.single.productCode, 'VIH1');
-    expect(restored.policies.single.withFamilyId(42).familyId, 42);
+    final json =
+        jsonDecode(jsonEncode(original.toJson())) as Map<String, dynamic>;
+    expect(json['schemaVersion'], 3);
+    final restored = OfflinePolicyEnrollment.fromJson(json);
+    expect(restored.family.wardId, 3);
+    expect(restored.family.head.dateOfBirth, isNull);
+    expect(restored.policies.single.premiums.single.receipt, 'R1');
+    expect(
+      restored.policies.single.premiums.single.payDate,
+      DateTime(2026, 2, 1),
+    );
   });
 
-  test('persisted family member addition rejects duplicate MPI values', () {
-    final enrollment = OfflinePolicyEnrollment(
-      id: 'enrollment-2',
-      family: PolicyFamilyDraft(
-        application: PolicyApplication.csu,
-        locationId: 8,
-        head: PolicyInsureeDraft(
-          chfId: '120902348063480',
-          lastName: 'Doe',
-          otherNames: 'Jane',
-          genderId: 'F',
-          dateOfBirth: DateTime(1992, 3, 4),
-          isHead: true,
-        ),
-      ),
-      members: const [],
-      policies: const [],
-      createdAt: DateTime.utc(2026, 1, 1),
-    );
-    final member = PolicyInsureeDraft(
-      chfId: '120902348063481',
-      lastName: 'Doe',
-      otherNames: 'John',
-      genderId: 'M',
-      dateOfBirth: DateTime(2012, 5, 6),
-      relationshipId: 2,
-    );
-
-    final updated = enrollment.withMember(member);
-    expect(updated.members.single.relationshipId, 2);
-    expect(() => updated.withMember(member), throwsFormatException);
+  test('v2 rows (named insurees, policies without premiums) still load', () {
+    final v2 = {
+      'schemaVersion': 2,
+      'id': 'old',
+      'family': {
+        'application': 'hiv',
+        'locationId': 8,
+        'head': {
+          'chfId': 'TARV1',
+          'lastName': 'Doe',
+          'otherNames': 'Jane',
+          'genderId': 'F',
+          'dateOfBirth': '1990-01-01T00:00:00.000',
+          'isHead': true,
+          'photoPath': '/tmp/x.jpg',
+        },
+      },
+      'members': [],
+      'policies': [
+        {
+          'familyId': 0,
+          'enrolmentDate': '2026-01-01T00:00:00.000',
+          'startDate': '2026-01-01T00:00:00.000',
+          'expiryDate': '2026-12-31T00:00:00.000',
+          'value': 1000,
+          'productId': 5,
+          'officerId': 6,
+          'isChequeSante': false,
+        },
+      ],
+      'createdAt': '2026-01-01T00:00:00.000Z',
+    };
+    final migrated = PolicyEnrollmentDatabase.migratePayload(v2);
     expect(
-      () => enrollment.withMember(
-        PolicyInsureeDraft(
-          chfId: ' 120902348063480 ',
-          lastName: 'Doe',
-          otherNames: 'Duplicate',
-          genderId: 'F',
-          dateOfBirth: DateTime(2010),
-        ),
-      ),
+      migrated['schemaVersion'],
+      OfflinePolicyEnrollment.currentSchemaVersion,
+    );
+    final restored = OfflinePolicyEnrollment.fromJson(migrated);
+    expect(restored.family.head.lastName, 'Doe');
+    expect(restored.family.head.photoPath, '/tmp/x.jpg');
+    expect(restored.policies.single.premiums, isEmpty);
+    expect(restored.policies.single.status, PolicyStatusCode.idle);
+  });
+
+  test('a family cannot hold the same insurance number twice', () {
+    final base = enrollment('e2');
+    expect(
+      () => base.withMember(const PolicyInsureeDraft(chfId: ' 123456 ')),
       throwsFormatException,
     );
+    final added = base.withMember(const PolicyInsureeDraft(chfId: '777'));
+    expect(added.insurees.map((i) => i.chfId), ['123456', '777']);
+    expect(added.withoutMember(0).members, isEmpty);
+    expect(added.nextPremiumId, 2);
   });
 }

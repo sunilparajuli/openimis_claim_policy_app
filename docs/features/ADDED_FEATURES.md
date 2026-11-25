@@ -85,6 +85,9 @@ This is the implementation ledger for branch `csu-unified-app`.
 - Family dependents use downloaded relationship and gender IDs, are appended to
   the persisted offline enrolment, reject duplicate family MPIs, and are
   created in family → members → policies synchronization order.
+- Household heads and dependents can take or select an insuree photo. The app
+  compresses and previews it, persists its Base64 data in the offline enrolment,
+  and sends the legacy filename/photo object with the insuree mutation.
 - Existing HIV beneficiaries can be loaded by TARV/MPI, verified through the
   legacy HIV marker, edited for date of birth and gender, queued in SQLite, and
   synchronized through `updateInsuree` with MutationLog polling.

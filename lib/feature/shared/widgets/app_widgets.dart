@@ -13,3 +13,4 @@ export 'app_feedback.dart';
 export 'app_text_field.dart';
 export 'error_view.dart';
 export 'shimmer_loading.dart';
+export 'startup_image.dart';

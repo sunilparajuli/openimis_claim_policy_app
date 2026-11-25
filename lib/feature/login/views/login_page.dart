@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
 import 'package:openimis_claim_policy_app/core/localization/language_selector_widget.dart';
 import 'package:openimis_claim_policy_app/core/auth/biometric_auth_service.dart';
+import 'package:openimis_claim_policy_app/core/config/startup_config.dart';
 import 'package:openimis_claim_policy_app/feature/login/models/login_request_model.dart';
 import 'package:openimis_claim_policy_app/feature/login/models/login_response_model.dart';
 import 'package:openimis_claim_policy_app/feature/login/providers/login_notifier_provider.dart';
@@ -65,11 +66,27 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final biometricEnabled = ref.watch(biometricEnabledProvider);
     final loading = loginState.isLoading;
     final colors = Theme.of(context).colorScheme;
+    final startup =
+        ref.watch(startupConfigProvider).value ?? StartupConfig.defaults;
 
     return Scaffold(
+      backgroundColor: colors.surface,
       body: SafeArea(
         child: Stack(
           children: [
+            if (startup.loginBackground.enabled) ...[
+              Positioned.fill(
+                child: StartupImage(
+                  config: startup.loginBackground,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              Positioned.fill(
+                child: ColoredBox(
+                  color: colors.surface.withValues(alpha: 0.84),
+                ),
+              ),
+            ],
             Positioned(
               top: 8,
               right: 12,
@@ -98,16 +115,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Image.asset(
-                          'assets/images/openimis-logo.png',
-                          height: 96,
-                          errorBuilder: (_, _, _) => Icon(
-                            Icons.health_and_safety,
-                            size: 72,
-                            color: colors.primary,
+                        if (startup.loginLogo.enabled) ...[
+                          SizedBox(
+                            height: 96,
+                            child: StartupImage(
+                              config: startup.loginLogo,
+                              fallback: Icon(
+                                Icons.health_and_safety,
+                                size: 72,
+                                color: colors.primary,
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 24),
+                          const SizedBox(height: 24),
+                        ],
                         Text(
                           context.tr('openIMIS Login'),
                           textAlign: TextAlign.center,

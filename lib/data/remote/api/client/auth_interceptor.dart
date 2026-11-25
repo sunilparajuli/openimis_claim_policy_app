@@ -1,3 +1,4 @@
+import 'package:openimis_claim_policy_app/data/remote/api/api_endpoints.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:openimis_claim_policy_app/data/local/secure_storage_service.dart';
@@ -118,7 +119,7 @@ class AuthInterceptor implements Interceptor {
       // Replace this with your actual API endpoint
       final refreshDio = Dio(_dio.options);
       final response = await refreshDio.post(
-        '/auth/refresh',
+        ApiEndpoints.refreshToken,
         data: {'refresh_token': refreshToken},
       );
 

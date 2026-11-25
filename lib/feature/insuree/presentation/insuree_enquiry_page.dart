@@ -1,16 +1,18 @@
-import 'package:openimis_claim_policy_app/feature/shared/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
-import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
-import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
-import 'package:openimis_claim_policy_app/core/utils/insuree_number.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
+import 'package:openimis_claim_policy_app/core/monitoring/error_reporting.dart';
+import 'package:openimis_claim_policy_app/core/utils/insuree_number.dart';
 import 'package:openimis_claim_policy_app/feature/claims/presentation/claim_wizard_page.dart';
 import 'package:openimis_claim_policy_app/feature/insuree/models/insuree_model.dart';
-import 'package:openimis_claim_policy_app/feature/insuree/repositories/insuree_repository.dart';
 import 'package:openimis_claim_policy_app/feature/insuree/presentation/insuree_qr_scanner_page.dart';
+import 'package:openimis_claim_policy_app/feature/insuree/repositories/insuree_enquiry_service.dart';
 import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.dart';
-import 'package:openimis_claim_policy_app/core/monitoring/error_reporting.dart';
+import 'package:openimis_claim_policy_app/feature/shared/widgets/app_widgets.dart';
 
+/// APK `Enquire` / `EnquireActivity`: insurance number (typed or QR),
+/// photo, identity and one card per policy with deductions, ceilings and
+/// remaining balances. Offline, the last online result is shown.
 class InsureeEnquiryPage extends ConsumerStatefulWidget {
   const InsureeEnquiryPage({super.key});
 
@@ -21,10 +23,9 @@ class InsureeEnquiryPage extends ConsumerStatefulWidget {
 class _InsureeEnquiryPageState extends ConsumerState<InsureeEnquiryPage> {
   final _chfIdController = TextEditingController();
   bool _isLoading = false;
-  Insuree? _insuree;
+  bool _photoZoomed = false;
+  InsureeEnquiryResult? _result;
   String? _errorMessage;
-
-  MoneyFormatter get _money => ref.read(moneyFormatterProvider);
 
   @override
   void initState() {
@@ -43,35 +44,40 @@ class _InsureeEnquiryPageState extends ConsumerState<InsureeEnquiryPage> {
     final issue = InsureeNumber.validate(query);
     if (issue != null) {
       setState(() {
+        _result = null;
         _errorMessage = issue == InsureeNumberIssue.required
             ? context.tr('Please enter Insurance Number')
             : context.tr('Insurance Number contains invisible characters');
       });
       return;
     }
-    _chfIdController.value = TextEditingValue(
-      text: query,
-      selection: TextSelection.collapsed(offset: query.length),
-    );
-
+    FocusScope.of(context).unfocus();
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _result = null;
+      _photoZoomed = false;
     });
 
     try {
-      final repo = ref.read(insureeRepositoryProvider);
-      final result = await repo.getInsureeByChfId(query);
+      final result = await ref
+          .read(insureeEnquiryServiceProvider)
+          .enquire(query);
+      if (!mounted) return;
       setState(() {
-        _insuree = result;
+        _result = result;
         _errorMessage = result == null
-            ? 'No insuree found with CHF ID: $query'
+            ? context.tr('Member with this Insuree number does not exist.')
             : null;
         _isLoading = false;
       });
-    } catch (e) {
+      // APK: the number field is cleared once the policies are listed.
+      if (result != null) _chfIdController.clear();
+    } catch (error, stackTrace) {
+      ErrorReporting.capture(error, stackTrace, workflow: AppWorkflow.enquire);
+      if (!mounted) return;
       setState(() {
-        _errorMessage = 'Failed to find insuree with CHF ID: $query';
+        _errorMessage = context.tr('Unknown Error.');
         _isLoading = false;
       });
     }
@@ -92,371 +98,98 @@ class _InsureeEnquiryPageState extends ConsumerState<InsureeEnquiryPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(moneyFormatterProvider);
-    final theme = Theme.of(context);
+    final hidden = ref.watch(enquiryHiddenFieldsProvider);
+    final result = _result;
 
     return Scaffold(
       appBar: AppAppBar(
-        title: Text(context.tr('Insuree Verification & Policy')),
+        title: Text(AppLocalizations.of(context).insureeVerificationTitle),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Search Bar & Scan Action
-            Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _buildSearchCard(context),
+          const SizedBox(height: 16),
+          if (_isLoading)
+            const InsureeVerificationShimmer()
+          else if (_errorMessage != null)
+            AppErrorMessage(message: _errorMessage!)
+          else if (result != null) ...[
+            if (result.offline) ...[
+              AppStatusBadge(
+                label: context.tr('Offline mode'),
+                tone: AppStatusTone.warning,
+                icon: Icons.cloud_off_rounded,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.tr('Search Insuree by CHF ID'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            controller: _chfIdController,
-                            decoration: InputDecoration(
-                              labelText: context.tr('CHF ID / Card Number'),
-                              hintText: context.tr('Enter CHF ID'),
-                              prefixIcon: const Icon(Icons.badge_outlined),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                            ),
-                            onSubmitted: (_) => _searchInsuree(),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filledTonal(
-                          tooltip: context.tr('Scan insuree QR code'),
-                          onPressed: _isLoading ? null : _scanInsuree,
-                          icon: const Icon(Icons.qr_code_scanner_rounded),
-                        ),
-                        const SizedBox(width: 8),
-                        AppButton(
-                          variant: AppButtonVariant.primary,
-                          onPressed: _isLoading ? null : _searchInsuree,
-                          icon: _isLoading
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: AppLoadingIndicator(inline: true),
-                                )
-                              : const Icon(Icons.search),
-                          label: Text(context.tr('Verify')),
-                          style: AppButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            if (_isLoading)
-              const InsureeVerificationShimmer()
-            else if (_errorMessage != null)
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.red.shade200),
-                ),
-                child: Text(
-                  _errorMessage!,
-                  style: const TextStyle(color: Colors.red),
-                ),
-              )
-            else if (_insuree != null) ...[
-              // Insuree Profile Card
-              Card(
-                elevation: 3,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CircleAvatar(
-                        radius: 36,
-                        backgroundColor: theme.colorScheme.primaryContainer,
-                        child: Text(
-                          _insuree!.fullName.substring(0, 1),
-                          style: TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _insuree!.fullName,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'CHF ID: ${_insuree!.chfId}',
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            if (_insuree!.dob != null)
-                              Text(
-                                'DOB: ${_insuree!.dob} • Gender: ${_insuree!.gender ?? 'N/A'}',
-                              ),
-                            if (_insuree!.healthFacilityName != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4.0),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.local_hospital,
-                                      size: 16,
-                                      color: Colors.blue,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        _insuree!.healthFacilityName!,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: Colors.grey.shade700,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Active Policy Details Card
-              if (_insuree!.activePolicy != null) ...[
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              context.tr('Policy Status'),
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _insuree!.activePolicy!.isActive
-                                    ? CustomColors.SuccessGreen.withValues(
-                                        alpha: 0.15,
-                                      )
-                                    : CustomColors.NavRed.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Text(
-                                _insuree!.activePolicy!.status,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: _insuree!.activePolicy!.isActive
-                                      ? CustomColors.SuccessGreen
-                                      : CustomColors.NavRed,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 24),
-                        Text(
-                          _insuree!.activePolicy!.name,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          'Code: ${_insuree!.activePolicy!.code}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                        if (_insuree!.activePolicy!.expiryDate != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4.0),
-                            child: Text(
-                              'Valid Until: ${_insuree!.activePolicy!.expiryDate}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 12),
-                        Text(
-                          context.tr('Benefit Balances & Limits'),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildMetricTile(
-                                'OP Ceiling',
-                                _money.format(
-                                  _insuree!.activePolicy!.ceilingOp,
-                                ),
-                                Icons.medical_services_outlined,
-                                CustomColors.BrandPurple,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _buildMetricTile(
-                                'IP Ceiling',
-                                _money.format(
-                                  _insuree!.activePolicy!.ceilingIp,
-                                ),
-                                Icons.hotel_outlined,
-                                CustomColors.BlueIcon,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildMetricTile(
-                                'Visits Left',
-                                '${_insuree!.activePolicy!.totalVisitsLeft ?? 'Unlimited'}',
-                                Icons.confirmation_number_outlined,
-                                CustomColors.ExpiryOrange,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _buildMetricTile(
-                                'Consultations',
-                                '${_insuree!.activePolicy!.totalConsultationsLeft ?? 'Unlimited'}',
-                                Icons.person_search_outlined,
-                                CustomColors.BrandGreen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Action: Start Claim for this Insuree
-                AppButton(
-                  variant: AppButtonVariant.primary,
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            ClaimWizardPage(prefilledInsuree: _insuree),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.add_task),
-                  label: Text(context.tr('Start New Claim for this Insuree')),
-                  style: AppButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ],
+              const SizedBox(height: 12),
             ],
+            _buildIdentityCard(context, result.insuree),
+            const SizedBox(height: 16),
+            for (final policy in result.insuree.policies) ...[
+              _PolicyCard(policy: policy, hiddenFields: hidden),
+              const SizedBox(height: 12),
+            ],
+            if (result.insuree.policies.isEmpty)
+              AppEmptyState(
+                icon: Icons.policy_outlined,
+                message: context.tr('No policies registered.'),
+              ),
+            const SizedBox(height: 12),
+            AppButton(
+              variant: AppButtonVariant.primary,
+              expanded: true,
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      ClaimWizardPage(prefilledInsuree: result.insuree),
+                ),
+              ),
+              icon: const Icon(Icons.add_task),
+              label: Text(context.tr('Start New Claim for this Insuree')),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildMetricTile(
-    String label,
-    String value,
-    IconData icon,
-    Color color,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Row(
+  Widget _buildSearchCard(BuildContext context) {
+    return AppFormCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, color: color, size: 24),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          AppTextField(
+            controller: _chfIdController,
+            labelText: context.tr('Insurance Number'),
+            prefixIcon: const Icon(Icons.badge_outlined),
+            textInputAction: TextInputAction.go,
+            onSubmitted: (_) => _searchInsuree(),
+          ),
+          const SizedBox(height: 12),
+          Row(
             children: [
-              Text(
-                label,
-                style: const TextStyle(fontSize: 11, color: Colors.grey),
+              Expanded(
+                child: Tooltip(
+                  message: context.tr('Scan insuree QR code'),
+                  child: AppButton(
+                    variant: AppButtonVariant.secondary,
+                    expanded: true,
+                    onPressed: _isLoading ? null : _scanInsuree,
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: Text(context.tr('Scan QR')),
+                  ),
+                ),
               ),
-              Text(
-                value,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  color: color,
+              const SizedBox(width: 12),
+              Expanded(
+                child: AppButton(
+                  variant: AppButtonVariant.primary,
+                  expanded: true,
+                  isLoading: _isLoading,
+                  onPressed: _searchInsuree,
+                  icon: const Icon(Icons.search_rounded),
+                  label: Text(context.tr('Verify')),
                 ),
               ),
             ],
@@ -465,4 +198,255 @@ class _InsureeEnquiryPageState extends ConsumerState<InsureeEnquiryPage> {
       ),
     );
   }
+
+  Widget _buildIdentityCard(BuildContext context, Insuree insuree) {
+    final theme = Theme.of(context);
+    final photo = insuree.photoBytes;
+    final size = _photoZoomed ? 240.0 : 96.0;
+    final image = GestureDetector(
+      // APK: tapping the photo toggles a full-width view.
+      onTap: () => setState(() => _photoZoomed = !_photoZoomed),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: photo == null
+              ? ColoredBox(
+                  color: theme.colorScheme.primaryContainer,
+                  child: Icon(
+                    Icons.person,
+                    size: size * 0.6,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
+                )
+              : Image.memory(
+                  photo,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(Icons.person),
+                ),
+        ),
+      ),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _labelled(context, 'Insurance Number', insuree.chfId),
+        _labelled(context, 'Insuree Name', insuree.fullName),
+        _labelled(context, 'Birth Date', insuree.dob ?? ''),
+        _labelled(context, 'Gender', insuree.gender ?? ''),
+        const SizedBox(height: 4),
+        Text(
+          context.tr(
+            insuree.isCovered
+                ? 'Policy Status: Covered'
+                : 'Policy Status: Not Covered',
+          ),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: insuree.isCovered
+                ? CustomColors.SuccessGreen
+                : CustomColors.NavRed,
+          ),
+        ),
+      ],
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: _photoZoomed
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(child: image),
+                  const SizedBox(height: 12),
+                  details,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  image,
+                  const SizedBox(width: 16),
+                  Expanded(child: details),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _labelled(BuildContext context, String label, String value) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '${context.tr(label)}: ',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            TextSpan(
+              text: value,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One entry of the APK `policylist` layout.
+class _PolicyCard extends StatelessWidget {
+  const _PolicyCard({required this.policy, required this.hiddenFields});
+
+  final InsureePolicy policy;
+  final Set<String> hiddenFields;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (policy.expiryDate == null) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.policy_outlined),
+          title: Text(context.tr('No policies registered.')),
+        ),
+      );
+    }
+    final lines = <String>[
+      ..._deductionAndCeiling(context),
+      ...enquiryBalanceLines(policy, hiddenFields, context.tr),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    policy.code,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Text(policy.expiryDate!, style: theme.textTheme.bodySmall),
+                const SizedBox(width: 8),
+                AppStatusBadge(
+                  label: context.tr(policy.status),
+                  tone: policy.isActive
+                      ? AppStatusTone.success
+                      : AppStatusTone.danger,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(policy.name, style: theme.textTheme.bodyLarge),
+            if (lines.isNotEmpty) const Divider(height: 20),
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(line, style: theme.textTheme.bodyMedium),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// APK deduction/ceiling text driven by the product `deductible` value.
+  List<String> _deductionAndCeiling(BuildContext context) {
+    final type = policy.deductibleType ?? 0;
+    final deduction = context.tr('Deduction');
+    final ceiling = context.tr('Ceiling');
+    if (type == 1 || type == 2 || type == 3) {
+      return [
+        if (policy.deductibleIp != null)
+          '$deduction: ${formatEnquiryNumber(policy.deductibleIp)}',
+        if (policy.ceilingIp != null)
+          '$ceiling: ${formatEnquiryNumber(policy.ceilingIp)}',
+      ];
+    }
+    if (type == 1.1 || type == 2.1 || type == 3.1) {
+      String split(double? ip, double? op) => [
+        if (ip != null) 'IP: ${formatEnquiryNumber(ip)}',
+        if (op != null) 'OP: ${formatEnquiryNumber(op)}',
+      ].join(' ');
+      final deductions = split(policy.deductibleIp, policy.deductibleOp);
+      final ceilings = split(policy.ceilingIp, policy.ceilingOp);
+      return [
+        if (deductions.isNotEmpty) '$deduction: $deductions',
+        if (ceilings.isNotEmpty) '$ceiling: $ceilings',
+      ];
+    }
+    return const [];
+  }
+}
+
+/// Remaining-balance lines in APK order (`SubItem4`..`SubItem14`), keyed by
+/// the master-data control names; a control with adjustability `N` hides
+/// the line, and empty values are not shown.
+List<String> enquiryBalanceLines(
+  InsureePolicy policy,
+  Set<String> hiddenFields,
+  String Function(String) translate,
+) {
+  final entries = <(String, String, num?)>[
+    (
+      'TotalAdmissionsLeft',
+      'Total admissions left',
+      policy.totalAdmissionsLeft,
+    ),
+    ('TotalVisitsLeft', 'Total visits left', policy.totalVisitsLeft),
+    (
+      'TotalConsultationsLeft',
+      'Total consultations left',
+      policy.totalConsultationsLeft,
+    ),
+    ('TotalSurgeriesLeft', 'Total surgeries left', policy.totalSurgeriesLeft),
+    (
+      'TotalDelivieriesLeft',
+      'Total deliveries left',
+      policy.totalDeliveriesLeft,
+    ),
+    ('TotalAntenatalLeft', 'Total antenatal left', policy.totalAntenatalLeft),
+    (
+      'ConsultationAmountLeft',
+      'Consultation amount left',
+      policy.consultationAmountLeft,
+    ),
+    ('SurgeryAmountLeft', 'Surgery amount left', policy.surgeryAmountLeft),
+    (
+      'HospitalizationAmountLeft',
+      'Hospitalization amount left',
+      policy.hospitalizationAmountLeft,
+    ),
+    (
+      'AntenatalAmountLeft',
+      'Antenatal amount left',
+      policy.antenatalAmountLeft,
+    ),
+    ('DeliveryAmountLeft', 'Delivery amount left', policy.deliveryAmountLeft),
+  ];
+  return [
+    for (final (control, label, value) in entries)
+      if (value != null && !hiddenFields.contains(control))
+        '${translate(label)}: ${formatEnquiryNumber(value)}',
+  ];
+}
+
+String formatEnquiryNumber(num? value) {
+  if (value == null) return '';
+  return value == value.truncate()
+      ? value.truncate().toString()
+      : value.toString();
 }

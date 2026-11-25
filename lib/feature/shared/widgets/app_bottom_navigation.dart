@@ -60,7 +60,12 @@ class AppBottomNavigation extends StatelessWidget {
             child: Icon(
               selected ? item.selectedIcon : item.icon,
               size: 25,
-              color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+              color: selected
+                  ? colors.onPrimary
+                  : Color.alphaBlend(
+                      colors.primary.withValues(alpha: 0.16),
+                      colors.onSurfaceVariant,
+                    ),
             ),
           ),
           label: item.label,

@@ -1,0 +1,21 @@
+{
+ "insurees": {
+  "edges": [
+   {
+    "node": {
+     "id": "SW5zdXJlZUdRTFR5cGU6NTAx",
+     "chfId": "120902348063",
+     "lastName": "Doe",
+     "otherNames": "Jane",
+     "dob": "1990-01-01",
+     "family": {
+      "uuid": "00000000-0000-0000-0000-000000000001"
+     },
+     "currentVillage": {
+      "id": "TG9jYXRpb25HUUxUeXBlOjc="
+     }
+    }
+   }
+  ]
+ }
+}
