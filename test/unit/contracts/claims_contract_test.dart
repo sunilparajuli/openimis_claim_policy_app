@@ -41,6 +41,14 @@ class ClaimsFixtureServer extends Interceptor {
     final variables = Map<String, dynamic>.from(
       (body['variables'] as Map?) ?? const {},
     );
+    // CreateClaim inlines its input like the APK; read it back.
+    final inline = document.indexOf('createClaim(input:');
+    if (inline >= 0) {
+      variables['input'] = _GraphQlLiteral(
+        document,
+        inline + 'createClaim(input:'.length,
+      ).parse();
+    }
     calls.add((name, variables));
     final route = routes[name];
     if (route == null) {
@@ -279,6 +287,22 @@ void main() {
                   .firstWhere((c) => c.$1 == 'CreateMobileClaim')
                   .$2['input']
               as Map;
+      // Every key must be one the APK's inline document
+      // (CreateClaimGraphQLRequest) writes; the server rejects others.
+      expect(_apkCreateClaimInputFields, containsAll(input.keys));
+      for (final service in (input['services'] as List).cast<Map>()) {
+        expect(_apkClaimServiceInputFields, containsAll(service.keys));
+        for (final sub in (service['serviceServiceSet'] as List).cast<Map>()) {
+          expect(_apkSubServiceInputFields, containsAll(sub.keys));
+        }
+        for (final sub in (service['serviceItemSet'] as List).cast<Map>()) {
+          expect(_apkSubItemInputFields, containsAll(sub.keys));
+        }
+      }
+      for (final item in (input['items'] as List).cast<Map>()) {
+        expect(_apkClaimItemInputFields, containsAll(item.keys));
+      }
+
       expect(input['code'], 'HF0001.2026.CSU.0001');
       expect(input['insureeId'], 501, reason: 'relay id decoded');
       expect(input['adminId'], 41);
@@ -443,4 +467,112 @@ void main() {
     expect(decodeRelayId('42'), '42');
     expect(decodeRelayId(null), isNull);
   });
+}
+
+// Fields written by the Claims APK's inline CreateClaim document
+// (network/request/CreateClaimGraphQLRequest.java).
+const _apkCreateClaimInputFields = {
+  'clientMutationId',
+  'clientMutationLabel',
+  'code',
+  'insureeId',
+  'adminId',
+  'dateFrom',
+  'dateTo',
+  'icdId',
+  'dateClaimed',
+  'healthFacilityId',
+  'program',
+  'visitType',
+  'source',
+  'testNumber',
+  'tdr',
+  'services',
+  'items',
+};
+const _apkClaimServiceInputFields = {
+  'serviceId',
+  'priceAsked',
+  'qtyProvided',
+  'serviceServiceSet',
+  'serviceItemSet',
+  'status',
+};
+const _apkClaimItemInputFields = {
+  'itemId',
+  'priceAsked',
+  'qtyProvided',
+  'status',
+};
+const _apkSubServiceInputFields = {
+  'subServiceCode',
+  'qtyAsked',
+  'priceAsked',
+  'qtyProvided',
+};
+const _apkSubItemInputFields = {
+  'subItemCode',
+  'qtyAsked',
+  'priceAsked',
+  'qtyProvided',
+};
+
+/// Minimal GraphQL input-literal reader for the inlined CreateClaim input.
+class _GraphQlLiteral {
+  _GraphQlLiteral(this.text, this.index);
+
+  final String text;
+  int index;
+
+  Object? parse() {
+    _skip();
+    final char = text[index];
+    if (char == '{') {
+      index++;
+      final map = <String, dynamic>{};
+      while (true) {
+        _skip();
+        if (text[index] == '}') {
+          index++;
+          return map;
+        }
+        final key = RegExp(r'\w+').matchAsPrefix(text, index)!.group(0)!;
+        index += key.length;
+        _skip();
+        index++; // ':'
+        map[key] = parse();
+      }
+    }
+    if (char == '[') {
+      index++;
+      final list = <Object?>[];
+      while (true) {
+        _skip();
+        if (text[index] == ']') {
+          index++;
+          return list;
+        }
+        list.add(parse());
+      }
+    }
+    if (char == '"') {
+      final match = RegExp(r'"(?:[^"\\]|\\.)*"').matchAsPrefix(text, index)!;
+      index = match.end;
+      return jsonDecode(match.group(0)!);
+    }
+    final token = RegExp(r'[\w.\-]+').matchAsPrefix(text, index)!.group(0)!;
+    index += token.length;
+    return switch (token) {
+      'true' => true,
+      'false' => false,
+      'null' => null,
+      _ => num.parse(token),
+    };
+  }
+
+  void _skip() {
+    while (index < text.length && ' \n\t,'.contains(text[index])) {
+      index++;
+    }
+  }
 }

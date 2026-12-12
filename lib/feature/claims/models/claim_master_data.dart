@@ -48,6 +48,10 @@ class ClaimAdministratorProfile {
 }
 
 class ClaimMasterData {
+  /// Diagnoses, services and items are all present (a usable catalogue).
+  bool get isComplete =>
+      diagnoses.isNotEmpty && services.isNotEmpty && items.isNotEmpty;
+
   const ClaimMasterData({
     required this.administrator,
     required this.diagnoses,

@@ -199,9 +199,11 @@ class ClaimRepository {
       insureeId: insureeId,
       clientMutationId: _uuid(),
     );
+    // Like APK `CreateClaimGraphQLRequest`, the input is written inline in
+    // the document: the CSU server fails while coercing a `$input` variable
+    // ("super(type, obj): obj must be an instance or subtype of type").
     final data = await _graphql.mutate(
-      ClaimQueries.createClaim,
-      variables: {'input': input},
+      ClaimQueries.createClaimInline(graphQlInputLiteral(input)),
       options: Options(extra: _noRetry),
     );
     if (!data.containsKey('createClaim')) {
@@ -215,7 +217,8 @@ class ClaimRepository {
 
   /// The `CreateClaimMutationInput` the APK sends
   /// (`CreateClaimGraphQLRequest`): decimals and quantities as strings,
-  /// package children in `serviceServiceSet` / `serviceItemSet`, PAL
+  /// package children in `serviceServiceSet` (sub-services) and
+  /// `serviceItemSet` (sub-items) exactly as the APK's inline document, PAL
   /// `testNumber` / `tdr`, no `guaranteeId`.
   Map<String, dynamic> buildCreateClaimInput(
     ClaimSubmission claim, {
@@ -486,3 +489,17 @@ class ClaimRepository {
         '${hex.substring(20)}';
   }
 }
+
+/// GraphQL input literal for [value] (APK builds the same text by hand):
+/// strings quoted and escaped, numbers and booleans bare, lists and objects
+/// recursively. Null fields are omitted.
+String graphQlInputLiteral(Object? value) => switch (value) {
+  null => 'null',
+  String() => jsonEncode(value),
+  num() || bool() => '$value',
+  Map() =>
+    '{${[for (final entry in value.entries)
+      if (entry.value != null) '${entry.key}: ${graphQlInputLiteral(entry.value)}'].join(' ')}}',
+  Iterable() => '[${value.map(graphQlInputLiteral).join(' ')}]',
+  _ => jsonEncode(value.toString()),
+};

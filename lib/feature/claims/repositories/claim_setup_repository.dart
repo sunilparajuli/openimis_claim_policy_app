@@ -71,6 +71,16 @@ class ClaimSetupRepository {
     }
   }
 
+  /// Loads the catalogue saved by the last synchronization for [code] into
+  /// memory (APK: master data lives in SQLite until the user refreshes it).
+  /// Returns null when nothing usable is saved.
+  Future<ClaimMasterData?> restoreSaved(String code) async {
+    final saved = await _cache.load(code);
+    if (saved == null || !saved.isComplete) return null;
+    _store.value = saved;
+    return saved;
+  }
+
   Future<ClaimMasterData> _synchronize(
     String code, {
     void Function(String message)? onProgress,
@@ -83,8 +93,11 @@ class ClaimSetupRepository {
       ClaimQueries.claimAdmins,
       claimAdminsFromData,
     );
+    // APK SQLHandler.getClaimAdminInfo: `upper(Code) like '<INPUT>'`, so the
+    // code is matched case-insensitively ("tinker" finds "TINKER").
+    final upperCode = code.toUpperCase();
     final administrator = administrators
-        .where((admin) => admin.code == code)
+        .where((admin) => admin.code.toUpperCase() == upperCode)
         .firstOrNull;
     if (administrator == null) {
       throw const FormatException('Invalid Claim Admin Code.');
@@ -122,7 +135,11 @@ class ClaimSetupRepository {
       throw const FormatException('Services and items mapping is incomplete.');
     }
     final paymentList = paymentListFromData(
-      await _graphql.query(ClaimQueries.paymentList, variables: {'code': code}),
+      // Use the server's spelling of the code in case the filter is exact.
+      await _graphql.query(
+        ClaimQueries.paymentList,
+        variables: {'code': administrator.code},
+      ),
     );
     if (paymentList == null) {
       throw const FormatException(

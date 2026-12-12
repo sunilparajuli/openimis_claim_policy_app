@@ -189,6 +189,12 @@ mutation CreateMobileClaim($input: CreateClaimMutationInput!) {
   }
 }''';
 
+  /// APK `CreateClaimGraphQLRequest`: the input object inlined as a
+  /// literal (no variables), named for tests and fakes.
+  static String createClaimInline(String inputLiteral) =>
+      'mutation CreateMobileClaim { createClaim(input: $inputLiteral) '
+      '{ clientMutationId internalId } }';
+
   /// APK `CheckMutation`, polled every 1.5 s for up to 600 s.
   static const mutationStatus = r'''
 query MobileClaimMutationStatus($clientMutationId: String) {

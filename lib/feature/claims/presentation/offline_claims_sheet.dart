@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
 import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openimis_claim_policy_app/feature/claims/presentation/claim_setup_flow.dart';
 import 'package:openimis_claim_policy_app/feature/claims/data/offline/claim_sqlite_database.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/claim_submission_model.dart';
 import 'package:openimis_claim_policy_app/feature/claims/repositories/claim_repository.dart';
@@ -201,9 +202,23 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                     ),
                   ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // APK Synchronize "Download master data": refresh the
+                    // saved claims catalogue on demand.
+                    IconButton(
+                      tooltip: context.tr('Download master data'),
+                      icon: const Icon(Icons.cloud_download_outlined),
+                      onPressed: _isSyncing
+                          ? null
+                          : () => refreshClaimCatalogue(context, ref),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
                 ),
               ],
             ),

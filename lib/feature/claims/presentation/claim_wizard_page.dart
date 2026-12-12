@@ -344,7 +344,9 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
     await showAppFeedbackDialog(
       context: context,
       type: AppFeedbackType.success,
-      message: context.tr('Claim is posted successfully.'),
+      message: context.tr(
+        'Claim saved on this device. To send it to the server, open Synchronize and select Upload claims.',
+      ),
     );
     if (!mounted) return;
     if (_isEditing || widget.restoreFrom != null) Navigator.pop(context, true);
@@ -596,7 +598,7 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
               onPressed: _isSubmitting ? null : _postClaim,
               isLoading: _isSubmitting,
               icon: const Icon(Icons.save_outlined),
-              label: Text(context.tr('Post Claim')),
+              label: Text(context.tr('Save claim on device')),
             ),
           const SizedBox(height: 8),
           secondary,

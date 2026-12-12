@@ -479,6 +479,7 @@ const frenchUiTranslations = <String, String>{
   'Remove': 'Supprimer',
   'Unable to select photo.': 'Impossible de sélectionner la photo.',
   'Select a product': 'Sélectionnez un produit',
+  'Download master data': 'Télécharger les données de référence',
   'Synchronize master data before renewing a policy.':
       'Synchronisez les données de référence avant de renouveler une police.',
   'Premium paid': 'Prime payée',
@@ -571,7 +572,9 @@ const frenchUiTranslations = <String, String>{
   'Claim Review': 'Revue de la prestation',
   'Claim Status': 'Statut de la prestation',
   'Claim data not found': 'Données de la prestation non trouvées',
-  'Claim is posted successfully.': 'La prestation est enregistrée avec succès.',
+  'Save claim on device': 'Enregistrer la prestation sur cet appareil',
+  'Claim saved on this device. To send it to the server, open Synchronize and select Upload claims.':
+      'Prestation enregistrée sur cet appareil. Pour l’envoyer au serveur, ouvrez le menu de synchronisation et sélectionnez l’envoi des prestations.',
   'Claim number already exists': 'Le numéro de prestation existe déjà',
   'Claimed': 'Réclamé',
   'Delete Claim': 'Supprimer la prestation',

@@ -221,9 +221,8 @@ class _PolicyFormPageState extends ConsumerState<PolicyFormPage> {
       return;
     }
     if (chequeSante) {
-      final issue = PolicyCheque.validate(
-        _policyNumber.text,
-        data.data.cheques,
+      final issue = PolicyCheque.validateStatus(
+        data.data.chequeStatus(_policyNumber.text),
       );
       if (issue != null) {
         showPolicyMessage(context, issue);

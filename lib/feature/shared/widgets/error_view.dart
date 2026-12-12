@@ -38,19 +38,19 @@ class ErrorView extends StatelessWidget {
               )
             else
               Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.error.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.error.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  errorInfo.icon,
+                  size: 48,
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
-              child: Icon(
-                errorInfo.icon,
-                size: 48,
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
             const SizedBox(height: 24),
 
             // Error Title
@@ -110,7 +110,8 @@ class ErrorView extends StatelessWidget {
         title: _getTitleForErrorType(apiError.type),
         message: apiError.userMessage,
         isNetwork: apiError.type == ApiErrorType.network,
-        isError: apiError.type == ApiErrorType.server ||
+        isError:
+            apiError.type == ApiErrorType.server ||
             apiError.type == ApiErrorType.client ||
             apiError.type == ApiErrorType.unknown,
       );

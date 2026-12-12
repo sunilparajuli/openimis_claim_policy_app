@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openimis_claim_policy_app/data/local/csu_master_data_cache.dart';
@@ -33,6 +34,7 @@ class CsuMasterDataController extends AsyncNotifier<CsuMasterDataSnapshot?> {
           .download(onReceiveProgress: onReceiveProgress);
       state = AsyncData(downloaded);
     } catch (error, stackTrace) {
+      debugPrint('CSU master data synchronization failed: $error');
       if (cached != null) {
         state = AsyncData(cached);
       } else {

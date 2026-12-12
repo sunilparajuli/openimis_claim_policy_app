@@ -97,6 +97,58 @@ void main() {
     ]);
   });
 
+  test(
+    'matches the Claim Admin code case-insensitively like the APK',
+    () async {
+      final repository = ClaimSetupRepository(
+        http,
+        NativeGraphQLService(http),
+        ClaimMasterDataStore(),
+        cache,
+      );
+      final result = await repository.initialize('rhos0011');
+
+      // The server's spelling is kept for the session and later calls.
+      expect(result.administrator.code, 'RHOS0011');
+      expect(result.administrator.healthFacilityCode, 'RAHOS001');
+    },
+  );
+
+  test(
+    'restores the saved catalogue after a restart without the network',
+    () async {
+      await ClaimSetupRepository(
+        http,
+        NativeGraphQLService(http),
+        ClaimMasterDataStore(),
+        cache,
+      ).initialize('RHOS0011');
+
+      // New process: empty memory, and any request would fail.
+      final offlineDio = Dio(BaseOptions(baseUrl: 'https://offline.invalid/'))
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) => handler.reject(
+              DioException(requestOptions: options, error: 'network used'),
+            ),
+          ),
+        );
+      final offlineHttp = DioHttpService(offlineDio);
+      final store = ClaimMasterDataStore();
+      final restored = await ClaimSetupRepository(
+        offlineHttp,
+        NativeGraphQLService(offlineHttp),
+        store,
+        cache,
+      ).restoreSaved('rhos0011');
+
+      expect(restored, isNotNull);
+      expect(restored!.isComplete, isTrue);
+      expect(store.value, same(restored));
+      expect(restored.administrator.code, 'RHOS0011');
+    },
+  );
+
   test('rejects a blank Claim Admin code before network calls', () async {
     final repository = ClaimSetupRepository(
       http,

@@ -49,6 +49,45 @@
             ]
         },
         {
+            "name": "dev live (CSU test server)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main/main_dev.dart",
+            "flutterMode": "debug",
+            "args": [
+                "--flavor", "dev",
+                "--target", "lib/main/main_dev.dart",
+                "--dart-define=DATA_MODE=live",
+                "--dart-define=API_BASE_URL=https://test-csuapps.minsante.cm/"
+            ]
+        },
+        {
+            "name": "prod live (CSU test server, debug)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main/main_prod.dart",
+            "flutterMode": "debug",
+            "args": [
+                "--flavor", "prod",
+                "--target", "lib/main/main_prod.dart",
+                "--dart-define=DATA_MODE=live",
+                "--dart-define=API_BASE_URL=https://test-csuapps.minsante.cm/"
+            ]
+        },
+        {
+            "name": "prod live (CSU production server)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main/main_prod.dart",
+            "flutterMode": "release",
+            "args": [
+                "--flavor", "prod",
+                "--target", "lib/main/main_prod.dart",
+                "--dart-define=DATA_MODE=live",
+                "--dart-define=API_BASE_URL=https://csuapps.minsante.cm/"
+            ]
+        },
+        {
             "name": "prod_flutter_riverpod",
             "request": "launch",
             "type": "dart",

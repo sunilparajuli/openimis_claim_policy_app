@@ -19,8 +19,15 @@ abstract final class PolicyCheque {
   }
 
   /// Null when the number can be used; otherwise the APK message key.
-  static String? validate(String value, Iterable<CsuMasterDataRecord> records) {
-    final state = status(value, records).toLowerCase();
+  static String? validate(
+    String value,
+    Iterable<CsuMasterDataRecord> records,
+  ) => validateStatus(status(value, records));
+
+  /// [validate] for a status already looked up, e.g. with
+  /// `CsuMasterData.chequeStatus`.
+  static String? validateStatus(String status) {
+    final state = status.toLowerCase();
     if (state == 'used') return usedMessage;
     if (state == 'cancel') return cancelledMessage;
     if (state.isEmpty) return unknownMessage;
