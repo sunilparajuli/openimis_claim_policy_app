@@ -4,7 +4,7 @@
 /// these schemas. The app exposes record helpers for the sections used by
 /// claims and policy workflows without discarding other documented sections.
 class CsuMasterData {
-  CsuMasterData._(this._values);
+  CsuMasterData._(this._values, this._chequeStatuses);
 
   static const requiredSections = <String>[
     'confirmationTypes',
@@ -29,6 +29,9 @@ class CsuMasterData {
 
   final Map<String, dynamic> _values;
 
+  /// Cheque code -> status (`chequeImportLineStatus`).
+  final Map<String, String> _chequeStatuses;
+
   factory CsuMasterData.fromJson(Map<String, dynamic> json) {
     final missing = requiredSections.where((key) => !json.containsKey(key));
     if (missing.isNotEmpty) {
@@ -40,7 +43,19 @@ class CsuMasterData {
     values['ModuleConfiguration'] = _onlyExposedFrontendConfiguration(
       values['ModuleConfiguration'],
     );
-    return CsuMasterData._(Map<String, dynamic>.unmodifiable(values));
+    // Large downloads arrive as a prebuilt table (see the repository's
+    // decoder); small documents (demo, tests) keep the `cheques` rows.
+    final compact = values.remove('_chequeStatuses');
+    final chequeStatuses = compact is Map
+        ? Map<String, String>.from(compact)
+        : <String, String>{
+            for (final record in _recordsOf(values['cheques']))
+              ?_chequeCode(record): _chequeStatus(record),
+          };
+    return CsuMasterData._(
+      Map<String, dynamic>.unmodifiable(values),
+      Map<String, String>.unmodifiable(chequeStatuses),
+    );
   }
 
   Map<String, dynamic> toJson() => Map<String, dynamic>.from(_values);
@@ -48,8 +63,9 @@ class CsuMasterData {
   Object? section(String key) => _values[key];
 
   /// Read list or object-map sections without assuming one backend encoding.
-  List<CsuMasterDataRecord> records(String key) {
-    final section = _values[key];
+  List<CsuMasterDataRecord> records(String key) => _recordsOf(_values[key]);
+
+  static List<CsuMasterDataRecord> _recordsOf(Object? section) {
     if (section is List) {
       return section
           .whereType<Map>()
@@ -71,7 +87,18 @@ class CsuMasterData {
 
   List<CsuMasterDataRecord> get products => records('products');
   List<CsuMasterDataRecord> get programs => records('programs');
-  List<CsuMasterDataRecord> get cheques => records('cheques');
+
+  /// Number of Chèque Santé lines known offline.
+  int get chequeCount => _chequeStatuses.length;
+
+  /// Status of a Chèque Santé line (APK `getChequeStatut`), '' when unknown.
+  String chequeStatus(String code) => _chequeStatuses[code] ?? '';
+
+  static String? _chequeCode(CsuMasterDataRecord record) =>
+      (record['chequeImportLineCode'] ?? record['code'])?.toString();
+
+  static String _chequeStatus(CsuMasterDataRecord record) =>
+      (record['chequeImportLineStatus'] ?? record['status'])?.toString() ?? '';
 
   /// Only exposed frontend settings are available to app workflows.
   List<CsuMasterDataRecord> get exposedFrontendConfiguration =>

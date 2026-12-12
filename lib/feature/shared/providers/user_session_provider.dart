@@ -129,6 +129,15 @@ class UserSessionNotifier extends _$UserSessionNotifier {
     );
   }
 
+  /// Stores the enrolment officer code validated by the Policies workflow
+  /// (APK `ShowEnrolmentOfficerDialog`); reports send it as `officerCode`.
+  Future<void> configureEnrolmentOfficer(String code) async {
+    final current = state.value;
+    if (current == null) return;
+    await _storage.saveEnrolmentOfficerCode(code);
+    state = AsyncData(current.copyWith(enrolmentOfficerCode: code));
+  }
+
   Future<void> clearClaimAdministrator() async {
     final current = state.value;
     if (current == null) return;

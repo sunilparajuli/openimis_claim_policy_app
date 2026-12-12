@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'app_button.dart';
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
 import 'package:openimis_claim_policy_app/data/remote/api/error/api_error.dart';
 
@@ -21,21 +22,35 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Error Icon
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.error.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
+            if (errorInfo.isNetwork)
+              Lottie.asset(
+                'assets/lottie/No internet connection.json',
+                width: 190,
+                height: 160,
+                repeat: true,
+              )
+            else if (errorInfo.isError)
+              Lottie.asset(
+                'assets/lottie/space.json',
+                width: 190,
+                height: 160,
+                repeat: false,
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.error.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  errorInfo.icon,
+                  size: 48,
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
-              child: Icon(
-                errorInfo.icon,
-                size: 48,
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
             const SizedBox(height: 24),
 
             // Error Title
@@ -94,6 +109,11 @@ class ErrorView extends StatelessWidget {
         icon: _getIconForErrorType(apiError.type),
         title: _getTitleForErrorType(apiError.type),
         message: apiError.userMessage,
+        isNetwork: apiError.type == ApiErrorType.network,
+        isError:
+            apiError.type == ApiErrorType.server ||
+            apiError.type == ApiErrorType.client ||
+            apiError.type == ApiErrorType.unknown,
       );
     }
 
@@ -102,6 +122,7 @@ class ErrorView extends StatelessWidget {
       icon: Icons.error_outline,
       title: 'Oops!',
       message: 'Something went wrong. Please try again.',
+      isError: true,
     );
   }
 
@@ -155,9 +176,13 @@ class _ErrorInfo {
     required this.icon,
     required this.title,
     required this.message,
+    this.isNetwork = false,
+    this.isError = false,
   });
 
   final IconData icon;
   final String title;
   final String message;
+  final bool isNetwork;
+  final bool isError;
 }

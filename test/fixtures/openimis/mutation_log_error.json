@@ -1,0 +1,1 @@
+{"mutationLogs": {"edges": [{"node": {"status": "1", "error": "[{\"message\": \"Duplicate\", \"detail\": \"CHFID already exists\"}]"}}]}}

@@ -86,6 +86,15 @@ android {
                 mapsApiKey: prodEnv.getProperty('GOOGLE_MAPS_API_KEY', '')
             ]
         }
+        // Prod build (lib/main/main_prod.dart) against the live Cameroon CSU
+        // test server; see main_prod.dart for the default URL.
+        live {
+            resValue 'string', 'app_name', 'openIMIS CSU Live'
+            applicationIdSuffix ".live"
+            manifestPlaceholders += [
+                mapsApiKey: prodEnv.getProperty('GOOGLE_MAPS_API_KEY', '')
+            ]
+        }
     }
 
     buildTypes {

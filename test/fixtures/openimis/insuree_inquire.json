@@ -1,0 +1,83 @@
+{
+  "insurees": {
+    "edges": [
+      {
+        "node": {
+          "id": "SW5zdXJlZUdRTFR5cGU6NDI=",
+          "uuid": "8c5b4bb4-2a1e-4f0c-9d4e-000000000042",
+          "chfId": "123456789",
+          "lastName": "DOE",
+          "otherNames": "Jane",
+          "dob": "1985-02-01",
+          "family": {"uuid": "f6a1e3c2-0000-4000-8000-000000000017"},
+          "gender": {"gender": "Female"},
+          "photos": [
+            {"folder": "Images\\Updated\\", "filename": "123456789_E0001_20240101.jpg", "photo": null}
+          ],
+          "insureePolicies": {
+            "edges": [
+              {
+                "node": {
+                  "policy": {
+                    "product": {
+                      "name": "CSU Standard",
+                      "code": "CSU01",
+                      "ceiling": null,
+                      "ceilingIp": "300000.00",
+                      "ceilingOp": 150000,
+                      "deductible": "1.10",
+                      "deductibleIp": "0.00",
+                      "deductibleOp": null,
+                      "maxNoAntenatal": 4,
+                      "maxAmountAntenatal": "20000.00",
+                      "maxNoSurgery": null,
+                      "maxAmountSurgery": null,
+                      "maxNoConsultation": "6",
+                      "maxAmountConsultation": "2500.50",
+                      "maxNoDelivery": 1,
+                      "maxAmountDelivery": "45000.00",
+                      "maxNoHospitalization": 2,
+                      "maxAmountHospitalization": null,
+                      "maxMembers": 10,
+                      "maxNoVisits": "3",
+                      "maxInstallments": 1,
+                      "maxCeilingPolicy": null,
+                      "maxCeilingPolicyIp": null,
+                      "maxCeilingPolicyOp": null,
+                      "maxPolicyExtraMember": null,
+                      "maxPolicyExtraMemberIp": null,
+                      "maxPolicyExtraMemberOp": null
+                    },
+                    "enrollDate": "2026-01-10",
+                    "expiryDate": "2027-01-09",
+                    "status": 2,
+                    "value": "15000.00"
+                  }
+                }
+              },
+              {
+                "node": {
+                  "policy": {
+                    "product": {
+                      "name": "CSU Cheque Sante",
+                      "code": "CS01",
+                      "ceilingIp": null,
+                      "ceilingOp": null,
+                      "deductible": null,
+                      "deductibleIp": null,
+                      "deductibleOp": null
+                    },
+                    "enrollDate": "2024-01-10",
+                    "expiryDate": "2025-01-09T00:00:00",
+                    "status": "8",
+                    "value": 0
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

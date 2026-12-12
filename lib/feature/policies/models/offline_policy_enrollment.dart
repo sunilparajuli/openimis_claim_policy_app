@@ -1,6 +1,20 @@
 import 'package:openimis_claim_policy_app/feature/policies/models/policy_enrollment.dart';
 
+/// A locally entered family (APK `tblFamilies` + `tblInsuree` + `tblPolicy` +
+/// `tblPremium` rows of one family) waiting for upload.
 class OfflinePolicyEnrollment {
+  /// Version of the JSON stored in the offline queue.
+  ///
+  /// * 1: photos inline as base64 (pre photo-files).
+  /// * 2: photos stored as files, referenced by `photoPath`.
+  /// * 3: APK parity: optional insuree names/DOB/gender, family location
+  ///   cascade (`regionId`, `districtId`, `wardId`), policy `premiums`,
+  ///   `hasCycle`, local `status`/`effectiveDate`, `productName`.
+  ///
+  /// Bump this when the stored shape changes and add a migration in
+  /// `PolicyEnrollmentDatabase._migrate`.
+  static const currentSchemaVersion = 3;
+
   const OfflinePolicyEnrollment({
     required this.id,
     required this.family,
@@ -11,30 +25,72 @@ class OfflinePolicyEnrollment {
 
   final String id;
   final PolicyFamilyDraft family;
+
+  /// Members other than the head.
   final List<PolicyInsureeDraft> members;
   final List<PolicyDraft> policies;
   final DateTime createdAt;
 
+  PolicyApplication get application => family.application;
+
+  /// Head first, then members (APK `ORDER BY isHead DESC, InsureeId ASC`).
+  List<PolicyInsureeDraft> get insurees => [family.head, ...members];
+
+  Iterable<PolicyPremiumDraft> get premiums =>
+      policies.expand((policy) => policy.premiums);
+
   OfflinePolicyEnrollment withMember(PolicyInsureeDraft member) {
-    final normalized = member.validatedChfId(family.application);
-    if (family.head.validatedChfId(family.application) == normalized ||
-        members.any(
-          (current) => current.validatedChfId(family.application) == normalized,
-        )) {
+    final normalized = member.normalizedChfId;
+    if (insurees.any((current) => current.normalizedChfId == normalized)) {
       throw const FormatException(
-        'This MPI already belongs to the pending family.',
+        'Member with this Insuree number already exists',
       );
     }
-    return OfflinePolicyEnrollment(
-      id: id,
-      family: family,
-      members: List.unmodifiable([...members, member]),
-      policies: policies,
-      createdAt: createdAt,
-    );
+    return copyWith(members: List.unmodifiable([...members, member]));
   }
 
+  OfflinePolicyEnrollment withoutMember(int index) =>
+      copyWith(members: List.unmodifiable([...members]..removeAt(index)));
+
+  OfflinePolicyEnrollment withPolicy(PolicyDraft policy, {int? replace}) {
+    final next = [...policies];
+    if (replace == null) {
+      next.add(policy);
+    } else {
+      next[replace] = policy;
+    }
+    return copyWith(policies: List.unmodifiable(next));
+  }
+
+  OfflinePolicyEnrollment withoutPolicy(int index) =>
+      copyWith(policies: List.unmodifiable([...policies]..removeAt(index)));
+
+  /// Next local premium ID (APK `getNextAvailablePremiumId`).
+  int get nextPremiumId =>
+      premiums.fold<int>(
+        0,
+        (max, item) => item.localId > max ? item.localId : max,
+      ) +
+      1;
+
+  OfflinePolicyEnrollment copyWith({
+    PolicyFamilyDraft? family,
+    List<PolicyInsureeDraft>? members,
+    List<PolicyDraft>? policies,
+  }) => OfflinePolicyEnrollment(
+    id: id,
+    family: family ?? this.family,
+    members: members ?? this.members,
+    policies: policies ?? this.policies,
+    createdAt: createdAt,
+  );
+
+  /// Reads the schema version of a stored payload (missing means 1).
+  static int schemaVersionOf(Map<String, dynamic> json) =>
+      int.tryParse(json['schemaVersion']?.toString() ?? '') ?? 1;
+
   Map<String, dynamic> toJson() => {
+    'schemaVersion': currentSchemaVersion,
     'id': id,
     'family': family.toJson(),
     'members': members.map((member) => member.toJson()).toList(),
@@ -61,6 +117,8 @@ class OfflinePolicyEnrollment {
                   PolicyDraft.fromJson(Map<String, dynamic>.from(item as Map)),
             )
             .toList(growable: false),
-        createdAt: DateTime.parse(json['createdAt'].toString()),
+        createdAt:
+            DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0),
       );
 }

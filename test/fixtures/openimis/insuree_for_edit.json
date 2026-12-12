@@ -1,0 +1,1 @@
+{"insurees": {"edges": [{"node": {"uuid": "ins-uuid", "chfId": "HIV00123", "lastName": "Doe", "otherNames": "Jane", "dob": "1990-04-12", "head": true, "phone": "699000000", "email": null, "cardIssued": false, "gender": {"code": "F"}, "family": {"legacyId": "17", "uuid": "fam-uuid"}}}]}}

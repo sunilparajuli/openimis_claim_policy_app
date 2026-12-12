@@ -1,0 +1,34 @@
+{
+ "program": {
+  "edges": [
+   {
+    "node": {
+     "idProgram": "1",
+     "code": "CSU",
+     "nameProgram": "CSU"
+    }
+   },
+   {
+    "node": {
+     "idProgram": "2",
+     "code": "CCS",
+     "nameProgram": "Chèque Santé"
+    }
+   },
+   {
+    "node": {
+     "idProgram": "3",
+     "code": "VIH",
+     "nameProgram": "VIH"
+    }
+   },
+   {
+    "node": {
+     "idProgram": "4",
+     "code": "PAL",
+     "nameProgram": "Paludisme"
+    }
+   }
+  ]
+ }
+}

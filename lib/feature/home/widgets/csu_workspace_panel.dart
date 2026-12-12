@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openimis_claim_policy_app/data/remote/api/error/api_error.dart';
 import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
 import 'package:openimis_claim_policy_app/feature/claims/presentation/claim_setup_flow.dart';
 import 'package:openimis_claim_policy_app/feature/claims/presentation/claims_listing_page.dart';
@@ -134,12 +135,27 @@ class CsuWorkspacePanel extends ConsumerWidget {
                 context.tr('Master data is not available. Tap sync to retry.'),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+              const SizedBox(height: 4),
+              Text(
+                _errorDetail(state.error),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
             ],
           ],
         ),
       ),
     );
   }
+
+  /// Server or parse detail shown under the generic error.
+  static String _errorDetail(Object? error) => switch (error) {
+    FormatException(:final message) => message,
+    ApiError(:final message, :final statusCode) =>
+      statusCode == null ? message : 'HTTP $statusCode: $message',
+    _ => '$error',
+  };
 
   String _statusText(BuildContext context, AsyncValue state) {
     final snapshot = state.value;

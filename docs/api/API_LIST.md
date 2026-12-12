@@ -13,6 +13,7 @@ openIMIS deployment. Demo mode handles supported contracts locally through
 | `GET` | `api/api_fhir_r4/CodeSystem/diagnosis/` | Download diagnoses | `ClaimSetupRepository` |
 | `POST` | `api/api_fhir_r4/Claim/` | Submit an FHIR claim | `ClaimRepository` |
 | `POST` | `rest/api/policy/commissions` | Retrieve officer commissions | `ReportRepository` |
+| `GET` | `Images/Updated/{file}` | Insuree photo for Enquire | `InsureeRepository` |
 
 The commission API requires header `api-version: 3`. Its legacy request field
 `insrance_product_code` is intentionally misspelled to match the server contract.
@@ -25,7 +26,7 @@ body through `NativeGraphQLService`.
 | Operation | Purpose | Implementation |
 | --- | --- | --- |
 | `ClaimMobileSetup` | Claim Admin facility, service price list, item price list | `ClaimSetupRepository` |
-| `InsureeProfileQuery` | Insuree, policies, facility, and benefit balances | `InsureeRepository` |
+| `GetInsureeInquire` | APK enquiry: `insurees(chfId, ignoreLocation:true)`, photo, policies, product limits | `InsureeRepository` |
 | `GetSnapshotPolicies` | Policy counts at a selected date | `ReportRepository` |
 | `GetCumulativePolicies` | New/renewed/suspended/expired counts over a period | `ReportRepository` |
 | `RenewPolicyMutation` | Submit policy renewal | `PolicyRenewalPage` workflow |

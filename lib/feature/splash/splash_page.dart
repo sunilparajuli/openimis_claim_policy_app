@@ -6,7 +6,9 @@ import 'package:openimis_claim_policy_app/feature/shared/providers/user_session_
 import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.dart';
 import 'package:openimis_claim_policy_app/data/local/onboarding_preferences.dart';
 import 'package:openimis_claim_policy_app/core/config/onboarding_config.dart';
+import 'package:openimis_claim_policy_app/core/config/startup_config.dart';
 import 'package:openimis_claim_policy_app/feature/shared/app_flavour/app_config.dart';
+import 'package:openimis_claim_policy_app/feature/shared/widgets/startup_image.dart';
 
 @RoutePage()
 class SplashPage extends ConsumerStatefulWidget {
@@ -58,6 +60,8 @@ class _SplashPageState extends ConsumerState<SplashPage>
 
   @override
   Widget build(BuildContext context) {
+    final startup =
+        ref.watch(startupConfigProvider).value ?? StartupConfig.defaults;
     if (!_showAnimatedSplash) {
       return Scaffold(
         backgroundColor: onboardingSlides.isEmpty
@@ -101,40 +105,48 @@ class _SplashPageState extends ConsumerState<SplashPage>
               // Floating icons with subtle motion
               _AnimatedIconBurst(controller: _controller),
               // Center logo mark
-              Center(
-                child: ScaleTransition(
-                  scale: CurvedAnimation(
-                    parent: _controller,
-                    curve: const Interval(0.0, 0.5, curve: Curves.easeOutBack),
-                  ),
-                  child: FadeTransition(
-                    opacity: CurvedAnimation(
+              if (startup.splash.enabled)
+                Center(
+                  child: ScaleTransition(
+                    scale: CurvedAnimation(
                       parent: _controller,
-                      curve: const Interval(0.0, 0.6, curve: Curves.easeInOut),
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 28,
-                            spreadRadius: 4,
-                          ),
-                        ],
+                      curve: const Interval(
+                        0.0,
+                        0.5,
+                        curve: Curves.easeOutBack,
                       ),
-                      child: Image.asset(
-                        'assets/images/openimis-logo.png',
-                        width: 72,
-                        height: 72,
-                        fit: BoxFit.contain,
+                    ),
+                    child: FadeTransition(
+                      opacity: CurvedAnimation(
+                        parent: _controller,
+                        curve: const Interval(
+                          0.0,
+                          0.6,
+                          curve: Curves.easeInOut,
+                        ),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.25),
+                              blurRadius: 28,
+                              spreadRadius: 4,
+                            ),
+                          ],
+                        ),
+                        child: SizedBox(
+                          width: 72,
+                          height: 72,
+                          child: StartupImage(config: startup.splash),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
             ],
           );
         },

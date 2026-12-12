@@ -12,8 +12,13 @@ class ClaimSqliteDatabase {
   ClaimSqliteDatabase._();
   static final ClaimSqliteDatabase instance = ClaimSqliteDatabase._();
 
+  /// Process-memory store with the same rules (demo mode and tests).
+  ClaimSqliteDatabase.inMemory() {
+    _useFallback = true;
+  }
+
   static const dbName = 'openimis_claims.db';
-  static const dbVersion = 2;
+  static const dbVersion = 3;
   static const tblClaimDetails = 'tblClaimDetails';
   static const tblClaimItems = 'tblClaimItems';
   static const tblClaimServices = 'tblClaimServices';
@@ -71,7 +76,31 @@ class ClaimSqliteDatabase {
     int oldVersion,
     int newVersion,
   ) async {
-    if (oldVersion >= 2) return;
+    if (oldVersion < 2) await _upgradeToV2(db);
+    if (oldVersion < 3) await _upgradeToV3(db);
+  }
+
+  /// v3 adds the APK claim columns `Program`, `ClaimPrefix`, `TestNumber`
+  /// and `Tdr`. Old rows keep loading: the columns are nullable and the
+  /// retry payload remains authoritative.
+  Future<void> _upgradeToV3(sqflite.Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info($tblClaimDetails)');
+    final names = columns.map((row) => row['name']).toSet();
+    for (final column in const [
+      'Program',
+      'ClaimPrefix',
+      'TestNumber',
+      'Tdr',
+    ]) {
+      if (!names.contains(column)) {
+        await db.execute(
+          'ALTER TABLE $tblClaimDetails ADD COLUMN $column TEXT',
+        );
+      }
+    }
+  }
+
+  Future<void> _upgradeToV2(sqflite.Database db) async {
     await db.transaction((txn) async {
       // v1 incorrectly allowed only one status. Java stores status history.
       await txn.execute(
@@ -128,7 +157,8 @@ class ClaimSqliteDatabase {
         GuaranteeNumber TEXT, InsureeNumber TEXT, StartDate TEXT, EndDate TEXT,
         ICDCode TEXT, Comment TEXT, Total TEXT, ICDCode1 TEXT, ICDCode2 TEXT,
         ICDCode3 TEXT, ICDCode4 TEXT, VisitType TEXT, ReferalHF TEXT,
-        PatientCondition TEXT, PreAuthorization INTEGER, RawPayload TEXT
+        PatientCondition TEXT, PreAuthorization INTEGER, RawPayload TEXT,
+        Program TEXT, ClaimPrefix TEXT, TestNumber TEXT, Tdr TEXT
       )
     ''');
     await db.execute('''
@@ -160,60 +190,75 @@ class ClaimSqliteDatabase {
     );
   }
 
-  Future<void> saveClaimOffline(ClaimSubmission submission) async {
+  /// Saves a posted claim (APK `SQLHandler.saveClaim`). Pass [claimUuid]
+  /// to overwrite an Entered claim opened from the listing.
+  Future<String> saveClaim(
+    ClaimSubmission submission, {
+    String? claimUuid,
+  }) async {
     await init();
-    final claimUuid =
-        await _claimUuidForCode(submission.claimCode) ?? _newUuid();
-    final claimDate = submission.claimDate.toIso8601String();
+    final uuid =
+        claimUuid ??
+        await _claimUuidForCode(submission.claimCode) ??
+        _newUuid();
+    final claimDate = submission.claimDate.toIso8601String().substring(0, 10);
 
     if (_useFallback || _db == null) {
-      _fallbackStore[claimUuid] = {
+      final previous = _fallbackStore[uuid];
+      _fallbackStore[uuid] = {
         'submission': submission,
-        'status': statusEntered,
+        'statuses': previous?['statuses'] ?? <String>[],
+        'message': previous?['message'],
         'date': claimDate,
       };
-      return;
+      return uuid;
     }
 
     await _db!.transaction((txn) async {
       final secondary = submission.secondaryDiagnoses;
+      String code(int index) =>
+          index < secondary.length ? secondary[index].code : '';
       await txn.insert(tblClaimDetails, {
-        'ClaimUUID': claimUuid,
+        'ClaimUUID': uuid,
         'ClaimDate': claimDate,
         'HFCode': submission.healthFacility,
         'ClaimAdmin': submission.claimAdmin,
         'ClaimCode': submission.claimCode,
         'GuaranteeNumber': submission.guaranteeNo ?? '',
         'InsureeNumber': submission.insureeChfId,
-        'StartDate': submission.startDate.toIso8601String(),
-        'EndDate': submission.endDate.toIso8601String(),
+        'StartDate': _date(submission.startDate),
+        'EndDate': _date(submission.endDate),
         'ICDCode': submission.primaryDiagnosis.code,
-        'Comment': 'Mobile Claim Submission',
-        'Total': submission.totalAmount.toStringAsFixed(2),
-        'ICDCode1': secondary.isNotEmpty ? secondary[0].code : null,
-        'ICDCode2': secondary.length > 1 ? secondary[1].code : null,
-        'ICDCode3': secondary.length > 2 ? secondary[2].code : null,
-        'ICDCode4': secondary.length > 3 ? secondary[3].code : null,
+        'Comment': '',
+        'Total': '',
+        'ICDCode1': code(0),
+        'ICDCode2': code(1),
+        'ICDCode3': code(2),
+        'ICDCode4': code(3),
         'VisitType': submission.visitType.code,
         'ReferalHF': '',
         'PatientCondition': '',
         'PreAuthorization': 0,
         'RawPayload': jsonEncode(submission.toJson()),
+        'Program': submission.program?.name ?? '',
+        'ClaimPrefix': submission.claimPrefix,
+        'TestNumber': submission.testNumber ?? '',
+        'Tdr': submission.tdr?.toString() ?? '',
       }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace);
       await txn.delete(
         tblClaimItems,
         where: 'ClaimUUID = ?',
-        whereArgs: [claimUuid],
+        whereArgs: [uuid],
       );
       await txn.delete(
         tblClaimServices,
         where: 'ClaimUUID = ?',
-        whereArgs: [claimUuid],
+        whereArgs: [uuid],
       );
       final batch = txn.batch();
       for (final item in submission.items) {
         batch.insert(tblClaimItems, {
-          'ClaimUUID': claimUuid,
+          'ClaimUUID': uuid,
           'ItemCode': item.item.code,
           'ItemPrice': item.price.toString(),
           'ItemQuantity': item.quantity.toString(),
@@ -221,17 +266,30 @@ class ClaimSqliteDatabase {
       }
       for (final service in submission.services) {
         batch.insert(tblClaimServices, {
-          'ClaimUUID': claimUuid,
+          'ClaimUUID': uuid,
           'ServiceCode': service.service.code,
           'ServicePrice': service.price.toString(),
           'ServiceQuantity': service.quantity.toString(),
-          'ServicePackageType': service.service.category ?? '',
-          'SubServicesItems': '[]',
+          'ServicePackageType': service.packageType,
+          'SubServicesItems': service.packageType == 'S'
+              ? null
+              : jsonEncode(
+                  service.packageEntries.map((e) => e.toJson()).toList(),
+                ),
         });
       }
       await batch.commit(noResult: true);
     });
+    return uuid;
   }
+
+  /// Compatibility alias for callers that only append new claims.
+  Future<void> saveClaimOffline(ClaimSubmission submission) async {
+    await saveClaim(submission);
+  }
+
+  static String _date(DateTime value) =>
+      value.toIso8601String().substring(0, 10);
 
   Future<String?> _claimUuidForCode(String claimCode) async {
     if (_db == null) return null;
@@ -249,11 +307,7 @@ class ClaimSqliteDatabase {
     await init();
     if (_useFallback || _db == null) {
       return _fallbackStore.entries
-          .where(
-            (entry) =>
-                entry.value['status'] == statusEntered ||
-                entry.value['status'] == statusError,
-          )
+          .where((entry) => _fallbackTab(entry.value) == ClaimListTab.entered)
           .map((entry) => _fallbackRecord(entry.key, entry.value))
           .toList(growable: false);
     }
@@ -294,7 +348,11 @@ class ClaimSqliteDatabase {
       claimUuid: row['ClaimUUID'] as String,
       claimCode: row['ClaimCode'] as String? ?? row['ClaimUUID'] as String,
       insureeChfId: row['InsureeNumber'] as String? ?? '',
-      totalAmount: double.tryParse(row['Total']?.toString() ?? '') ?? 0,
+      totalAmount:
+          double.tryParse(row['TotalClaimed']?.toString() ?? '') ??
+          double.tryParse(row['Total']?.toString() ?? '') ??
+          submission?.totalAmount ??
+          0,
       uploadStatus: row['UploadStatus'] as String? ?? statusEntered,
       uploadMessage: row['UploadMessage'] as String?,
       date: row['ClaimDate'] as String? ?? '',
@@ -304,17 +362,151 @@ class ClaimSqliteDatabase {
 
   OfflineClaimRecord _fallbackRecord(String uuid, Map<String, dynamic> value) {
     final submission = value['submission'] as ClaimSubmission;
+    final statuses = value['statuses'] as List<String>;
     return OfflineClaimRecord(
       claimUuid: uuid,
       claimCode: submission.claimCode,
       insureeChfId: submission.insureeChfId,
       totalAmount: submission.totalAmount,
-      uploadStatus: value['status'] as String,
+      uploadStatus: statuses.isEmpty ? statusEntered : statuses.last,
       uploadMessage: value['message'] as String?,
       date: value['date'] as String,
       submission: submission,
     );
   }
+
+  /// Same tab rules as the APK `SQLHandler.get*ClaimInfo` queries.
+  static ClaimListTab? _fallbackTab(Map<String, dynamic> value) {
+    final statuses = (value['statuses'] as List<String>).toSet();
+    if (statuses.difference({statusError}).isEmpty) return ClaimListTab.entered;
+    if (statuses.contains(statusArchived)) return null;
+    if (statuses.contains(statusRejected)) return ClaimListTab.rejected;
+    if (statuses.contains(statusAccepted) ||
+        statuses.contains(statusExported)) {
+      return ClaimListTab.accepted;
+    }
+    return null;
+  }
+
+  /// Claims of one listing tab (APK `getEnteredClaimInfo`,
+  /// `getAcceptedClaimInfo`, `getRejectedClaimInfo`).
+  Future<List<OfflineClaimRecord>> getClaimsForTab(ClaimListTab tab) async {
+    await init();
+    if (_useFallback || _db == null) {
+      return _fallbackStore.entries
+          .where((entry) => _fallbackTab(entry.value) == tab)
+          .map((entry) => _fallbackRecord(entry.key, entry.value))
+          .toList(growable: false);
+    }
+    final where = switch (tab) {
+      ClaimListTab.entered =>
+        "NOT EXISTS (SELECT 1 FROM $tblClaimUploadStatus s WHERE s.ClaimUUID = d.ClaimUUID AND s.UploadStatus != '$statusError')",
+      ClaimListTab.accepted =>
+        "EXISTS (SELECT 1 FROM $tblClaimUploadStatus s WHERE s.ClaimUUID = d.ClaimUUID AND (s.UploadStatus = '$statusAccepted' OR s.UploadStatus = '$statusExported')) "
+            "AND NOT EXISTS (SELECT 1 FROM $tblClaimUploadStatus s WHERE s.ClaimUUID = d.ClaimUUID AND s.UploadStatus = '$statusArchived')",
+      ClaimListTab.rejected =>
+        "EXISTS (SELECT 1 FROM $tblClaimUploadStatus s WHERE s.ClaimUUID = d.ClaimUUID AND s.UploadStatus = '$statusRejected') "
+            "AND NOT EXISTS (SELECT 1 FROM $tblClaimUploadStatus s WHERE s.ClaimUUID = d.ClaimUUID AND s.UploadStatus = '$statusArchived')",
+    };
+    final rows = await _db!.rawQuery('''
+      SELECT d.*,
+        COALESCE((SELECT s.UploadStatus FROM $tblClaimUploadStatus s
+          WHERE s.ClaimUUID = d.ClaimUUID ORDER BY s.UploadDate DESC LIMIT 1),
+          '$statusEntered') AS UploadStatus,
+        (SELECT s.UploadMessage FROM $tblClaimUploadStatus s
+          WHERE s.ClaimUUID = d.ClaimUUID ORDER BY s.UploadDate DESC LIMIT 1)
+          AS UploadMessage,
+        COALESCE((SELECT SUM(ItemPrice * ItemQuantity) FROM $tblClaimItems ci
+          WHERE ci.ClaimUUID = d.ClaimUUID), 0) +
+        COALESCE((SELECT SUM(ServicePrice * ServiceQuantity) FROM $tblClaimServices cs
+          WHERE cs.ClaimUUID = d.ClaimUUID), 0) AS TotalClaimed
+      FROM $tblClaimDetails d
+      WHERE $where
+      ORDER BY d.ClaimDate DESC
+    ''');
+    return rows.map(_recordFromRow).toList(growable: false);
+  }
+
+  /// One stored claim, or `null` (APK `ClaimNotFound`).
+  Future<OfflineClaimRecord?> getClaim(String claimUuid) async {
+    await init();
+    if (_useFallback || _db == null) {
+      final value = _fallbackStore[claimUuid];
+      return value == null ? null : _fallbackRecord(claimUuid, value);
+    }
+    final rows = await _db!.rawQuery(
+      '''
+      SELECT d.*,
+        COALESCE((SELECT s.UploadStatus FROM $tblClaimUploadStatus s
+          WHERE s.ClaimUUID = d.ClaimUUID ORDER BY s.UploadDate DESC LIMIT 1),
+          '$statusEntered') AS UploadStatus,
+        (SELECT s.UploadMessage FROM $tblClaimUploadStatus s
+          WHERE s.ClaimUUID = d.ClaimUUID ORDER BY s.UploadDate DESC LIMIT 1)
+          AS UploadMessage
+      FROM $tblClaimDetails d WHERE d.ClaimUUID = ?
+    ''',
+      [claimUuid],
+    );
+    return rows.isEmpty ? null : _recordFromRow(rows.first);
+  }
+
+  /// APK `SQLHandler.deleteClaim`.
+  Future<void> deleteClaim(String claimUuid) async {
+    await init();
+    if (_useFallback || _db == null) {
+      _fallbackStore.remove(claimUuid);
+      return;
+    }
+    await _db!.transaction((txn) async {
+      for (final table in const [
+        tblClaimItems,
+        tblClaimServices,
+        tblClaimUploadStatus,
+        tblClaimDetails,
+      ]) {
+        await txn.delete(table, where: 'ClaimUUID = ?', whereArgs: [claimUuid]);
+      }
+    });
+  }
+
+  /// APK `SQLHandler.getClaimCounts`: claims grouped by their latest upload
+  /// status; no status or `Error` counts as `Entered`.
+  Future<Map<String, int>> getClaimCounts() async {
+    await init();
+    final counts = <String, int>{};
+    if (_useFallback || _db == null) {
+      for (final value in _fallbackStore.values) {
+        final statuses = value['statuses'] as List<String>;
+        final latest = statuses.isEmpty ? statusEntered : statuses.last;
+        final status = latest == statusError ? statusEntered : latest;
+        counts[status] = (counts[status] ?? 0) + 1;
+      }
+      return counts;
+    }
+    final rows = await _db!.rawQuery(
+      '''
+      SELECT CASE WHEN ls IS NULL OR ls = ? THEN ? ELSE ls END AS Status,
+        count(*) AS Amount
+      FROM (
+        SELECT (SELECT s.UploadStatus FROM $tblClaimUploadStatus s
+          WHERE s.ClaimUUID = d.ClaimUUID ORDER BY s.UploadDate DESC LIMIT 1)
+          AS ls
+        FROM $tblClaimDetails d
+      )
+      GROUP BY Status
+    ''',
+      [statusError, statusEntered],
+    );
+    for (final row in rows) {
+      counts[row['Status'].toString()] =
+          int.tryParse(row['Amount'].toString()) ?? 0;
+    }
+    return counts;
+  }
+
+  /// APK "Archive Claim": adds an `Archived` status.
+  Future<void> archiveClaim(String claimUuid) =>
+      addUploadStatus(claimUuid, statusArchived);
 
   Future<void> addUploadStatus(
     String claimUuid,
@@ -325,7 +517,7 @@ class ClaimSqliteDatabase {
     if (_useFallback || _db == null) {
       final record = _fallbackStore[claimUuid];
       if (record != null) {
-        record['status'] = status;
+        (record['statuses'] as List<String>).add(status);
         record['message'] = message;
       }
       return;
@@ -377,6 +569,9 @@ class ClaimSqliteDatabase {
         '${value.substring(20)}';
   }
 }
+
+/// Tabs of the APK claim listing (`ClaimListingPage`).
+enum ClaimListTab { entered, accepted, rejected }
 
 class OfflineClaimRecord {
   const OfflineClaimRecord({

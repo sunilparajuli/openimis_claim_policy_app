@@ -8,9 +8,13 @@ import 'package:openimis_claim_policy_app/feature/shared/navigation/app_router.g
 import 'package:openimis_claim_policy_app/feature/shared/providers/user_session_provider.dart';
 import 'package:openimis_claim_policy_app/feature/shared/utils/ui_utils.dart';
 import 'permissions_page.dart';
+import 'package:openimis_claim_policy_app/feature/settings/data/app_log_store.dart';
+import 'package:openimis_claim_policy_app/feature/settings/data/archive_password_store.dart';
+import 'package:openimis_claim_policy_app/feature/settings/views/widgets/apk_settings_sections.dart';
 import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
 import 'package:openimis_claim_policy_app/core/config/claim_form_requirements_provider.dart';
 import 'package:openimis_claim_policy_app/core/auth/biometric_auth_service.dart';
+import 'package:openimis_claim_policy_app/core/config/startup_config.dart';
 
 @RoutePage()
 class SettingsPage extends ConsumerWidget {
@@ -24,11 +28,21 @@ class SettingsPage extends ConsumerWidget {
     final biometricEnabled = ref.watch(biometricEnabledProvider);
     final claimRequirements = ref.watch(claimFormRequirementsProvider);
     final session = ref.watch(userSessionProvider).value;
+    final startup =
+        ref.watch(startupConfigProvider).value ?? StartupConfig.defaults;
 
     return Scaffold(
       appBar: AppAppBar(title: Text(context.tr('Settings'))),
       body: ListView(
         children: [
+          if (startup.settings.enabled)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
+              child: SizedBox(
+                height: 120,
+                child: StartupImage(config: startup.settings),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: AppDropdownField<String>(
@@ -185,6 +199,13 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
+          AppSectionHeader(title: context.tr('Export archives')),
+          const ArchivePasswordCard(kind: ArchivePasswordKind.claimsZip),
+          const ArchivePasswordCard(kind: ArchivePasswordKind.policiesRar),
+          if (AppLogStore.enabled) ...[
+            AppSectionHeader(title: context.tr('Logs')),
+            const AppLogsCard(),
+          ],
           AppSectionHeader(title: context.tr('Security')),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -317,6 +338,8 @@ class SettingsPage extends ConsumerWidget {
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Column(
               children: [
+                const AppVersionTiles(),
+                const Divider(height: 1),
                 ListTile(
                   leading: Icon(
                     Icons.privacy_tip_outlined,

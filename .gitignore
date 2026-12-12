@@ -52,3 +52,6 @@ coverage/
 !.env.example
 # Generated envied files
 **/env.g.dart
+
+# Local agent instructions (kept out of the repository)
+AGENTS.md

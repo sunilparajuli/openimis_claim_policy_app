@@ -175,13 +175,16 @@ void main() {
       expect(find.text('Enrol Family'), findsOneWidget);
       expect(find.text('No enrolled families available'), findsOneWidget);
 
-      // Tap to open the dedicated household enrolment page.
+      // APK start-up prompt: enrolment officer code, then the Family form.
       await tester.tap(find.text('Enrol Family'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'O1');
+      await tester.tap(find.text('Ok'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
       expect(find.text('New CSU household'), findsOneWidget);
-      expect(find.text('MPI / CHFID'), findsOneWidget);
+      expect(find.text('Village *'), findsOneWidget);
     });
 
     testWidgets('Policy enrolment page keeps actions above the keyboard', (
@@ -204,14 +207,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enrol Family'));
       await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'O1');
+      await tester.tap(find.text('Ok'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Save offline'));
+      await tester.ensureVisible(find.text('Next'));
       await tester.pumpAndSettle();
 
       expect(
-        tester.getBottomRight(find.text('Save offline')).dy,
+        tester.getBottomRight(find.text('Next')).dy,
         lessThan(544),
       );
       expect(tester.takeException(), isNull);

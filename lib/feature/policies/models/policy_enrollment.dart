@@ -6,13 +6,25 @@ enum PolicyApplication { csu, hiv }
 /// distinguish HIV enrolments from general CSU beneficiaries.
 const hivInsureeMarkerEmail = 'newhivuser_XM7dw70J0M3N@gmail.com';
 
+/// Name stored for anonymous HIV beneficiaries (APK `StringUtils.SPACE`).
+const hivAnonymousName = ' ';
+
+/// Local policy status values (openIMIS `PolicyStatus`).
+abstract final class PolicyStatusCode {
+  static const idle = 1;
+  static const active = 2;
+  static const suspended = 4;
+  static const expired = 8;
+  static const ready = 16;
+}
+
 class PolicyInsureeDraft {
   const PolicyInsureeDraft({
     required this.chfId,
-    required this.lastName,
-    required this.otherNames,
-    required this.genderId,
-    required this.dateOfBirth,
+    this.lastName = '',
+    this.otherNames = '',
+    this.genderId = '',
+    this.dateOfBirth,
     this.uuid,
     this.familyId,
     this.isHead = false,
@@ -31,13 +43,18 @@ class PolicyInsureeDraft {
     this.geolocation,
     this.photoFilename,
     this.photoBase64,
+    this.photoPath,
   });
 
   final String chfId;
   final String lastName;
   final String otherNames;
+
+  /// Gender code; empty when the form hides gender (CSU).
   final String genderId;
-  final DateTime dateOfBirth;
+
+  /// Null when the form hides the date of birth (CSU).
+  final DateTime? dateOfBirth;
   final String? uuid;
   final int? familyId;
   final bool isHead;
@@ -55,27 +72,56 @@ class PolicyInsureeDraft {
   final int? currentVillageId;
   final String? geolocation;
   final String? photoFilename;
+
+  /// Photo bytes as base64. Present while editing and just before upload;
+  /// the offline queue stores the photo as a file ([photoPath]) instead, so
+  /// queue rows stay small.
   final String? photoBase64;
+
+  /// Local file holding the photo while the record waits in the offline queue.
+  final String? photoPath;
+
+  bool get hasPhoto => _present(photoBase64) || _present(photoPath);
+
+  String get displayName => '$otherNames $lastName'.trim();
+
+  /// Copy with the photo storage replaced (filename is kept).
+  PolicyInsureeDraft withPhoto({String? base64, String? path}) =>
+      copyWith(photoBase64: base64, photoPath: path, replacePhoto: true);
 
   PolicyInsureeDraft withDemographics({
     required String genderId,
     required DateTime dateOfBirth,
+  }) => copyWith(genderId: genderId, dateOfBirth: dateOfBirth);
+
+  PolicyInsureeDraft copyWith({
+    String? chfId,
+    String? genderId,
+    DateTime? dateOfBirth,
+    bool? isHead,
+    int? relationshipId,
+    bool clearRelationship = false,
+    String? photoBase64,
+    String? photoPath,
+    bool replacePhoto = false,
   }) => PolicyInsureeDraft(
-    chfId: chfId,
+    chfId: chfId ?? this.chfId,
     lastName: lastName,
     otherNames: otherNames,
-    genderId: genderId,
-    dateOfBirth: dateOfBirth,
+    genderId: genderId ?? this.genderId,
+    dateOfBirth: dateOfBirth ?? this.dateOfBirth,
     uuid: uuid,
     familyId: familyId,
-    isHead: isHead,
+    isHead: isHead ?? this.isHead,
     identificationNumber: identificationNumber,
     identificationTypeId: identificationTypeId,
     maritalStatus: maritalStatus,
     phone: phone,
     email: email,
     cardIssued: cardIssued,
-    relationshipId: relationshipId,
+    relationshipId: clearRelationship
+        ? null
+        : relationshipId ?? this.relationshipId,
     professionId: professionId,
     educationId: educationId,
     healthFacilityId: healthFacilityId,
@@ -83,7 +129,8 @@ class PolicyInsureeDraft {
     currentVillageId: currentVillageId,
     geolocation: geolocation,
     photoFilename: photoFilename,
-    photoBase64: photoBase64,
+    photoBase64: replacePhoto ? photoBase64 : this.photoBase64,
+    photoPath: replacePhoto ? photoPath : this.photoPath,
   );
 
   Map<String, dynamic> toJson() => {
@@ -91,7 +138,7 @@ class PolicyInsureeDraft {
     'lastName': lastName,
     'otherNames': otherNames,
     'genderId': genderId,
-    'dateOfBirth': dateOfBirth.toIso8601String(),
+    'dateOfBirth': dateOfBirth?.toIso8601String(),
     'uuid': uuid,
     'familyId': familyId,
     'isHead': isHead,
@@ -110,6 +157,7 @@ class PolicyInsureeDraft {
     'geolocation': geolocation,
     'photoFilename': photoFilename,
     'photoBase64': photoBase64,
+    'photoPath': photoPath,
   };
 
   factory PolicyInsureeDraft.fromJson(Map<String, dynamic> json) =>
@@ -118,7 +166,7 @@ class PolicyInsureeDraft {
         lastName: json['lastName']?.toString() ?? '',
         otherNames: json['otherNames']?.toString() ?? '',
         genderId: json['genderId']?.toString() ?? '',
-        dateOfBirth: DateTime.parse(json['dateOfBirth'].toString()),
+        dateOfBirth: _dateOrNull(json['dateOfBirth']),
         uuid: json['uuid']?.toString(),
         familyId: _int(json['familyId']),
         isHead: json['isHead'] == true,
@@ -137,62 +185,11 @@ class PolicyInsureeDraft {
         geolocation: json['geolocation']?.toString(),
         photoFilename: json['photoFilename']?.toString(),
         photoBase64: json['photoBase64']?.toString(),
+        photoPath: json['photoPath']?.toString(),
       );
 
-  String validatedChfId(PolicyApplication application) {
-    final normalized = InsureeNumber.normalize(chfId);
-    final issue = InsureeNumber.validate(normalized);
-    if (issue != null) {
-      throw const FormatException('A valid MPI/CHFID is required.');
-    }
-    if (application == PolicyApplication.hiv &&
-        RegExp(r'^\d+$').hasMatch(normalized)) {
-      throw const FormatException(
-        'mutation.insuree.mpi_entirely_numeric_error',
-      );
-    }
-    return normalized;
-  }
-
-  Map<String, dynamic> toGraphQLInput(
-    PolicyApplication application, {
-    int? resolvedFamilyId,
-    bool forFamilyHead = false,
-  }) {
-    final result = <String, dynamic>{
-      'chfId': validatedChfId(application),
-      'lastName': lastName.trim(),
-      'otherNames': otherNames.trim(),
-      'genderId': genderId,
-      'dob': _date(dateOfBirth),
-      if (_present(uuid)) 'uuid': uuid,
-      if (!forFamilyHead) 'familyId': resolvedFamilyId ?? familyId,
-      if (!forFamilyHead) 'head': isHead,
-      if (_present(identificationNumber)) 'passport': identificationNumber,
-      if (_present(identificationTypeId)) 'typeOfIdId': identificationTypeId,
-      if (_present(maritalStatus)) 'marital': maritalStatus,
-      if (_present(phone)) 'phone': phone!.trim(),
-      if (_present(currentAddress)) 'currentAddress': currentAddress!.trim(),
-      if (currentVillageId != null) 'currentVillageId': currentVillageId,
-      if (relationshipId != null) 'relationshipId': relationshipId,
-      if (professionId != null) 'professionId': professionId,
-      if (educationId != null) 'educationId': educationId,
-      if (healthFacilityId != null) 'healthFacilityId': healthFacilityId,
-      if (_present(geolocation)) 'geolocation': geolocation,
-      'cardIssued': application == PolicyApplication.hiv ? false : cardIssued,
-      if (application == PolicyApplication.hiv)
-        'email': hivInsureeMarkerEmail
-      else if (_present(email))
-        'email': email!.trim(),
-      if (_present(photoFilename) || _present(photoBase64))
-        'photo': {
-          if (_present(photoFilename)) 'filename': photoFilename,
-          if (_present(photoBase64)) 'photo': photoBase64,
-        },
-    };
-    result.removeWhere((_, value) => value == null);
-    return result;
-  }
+  /// Trimmed insurance number (the APK compares `Trim(CHFID)`).
+  String get normalizedChfId => InsureeNumber.normalize(chfId);
 }
 
 class PolicyFamilyDraft {
@@ -200,6 +197,9 @@ class PolicyFamilyDraft {
     required this.application,
     required this.locationId,
     required this.head,
+    this.regionId,
+    this.districtId,
+    this.wardId,
     this.poverty = false,
     this.familyTypeId,
     this.address,
@@ -210,7 +210,12 @@ class PolicyFamilyDraft {
   });
 
   final PolicyApplication application;
+
+  /// Village ID (`ddlVillage`), sent as the family location.
   final int locationId;
+  final int? regionId;
+  final int? districtId;
+  final int? wardId;
   final PolicyInsureeDraft head;
   final bool poverty;
   final String? familyTypeId;
@@ -220,9 +225,36 @@ class PolicyFamilyDraft {
   final String? confirmationTypeId;
   final bool isOffline;
 
+  PolicyFamilyDraft withHead(PolicyInsureeDraft value) => copyWith(head: value);
+
+  PolicyFamilyDraft copyWith({
+    PolicyInsureeDraft? head,
+    int? locationId,
+    int? regionId,
+    int? districtId,
+    int? wardId,
+  }) => PolicyFamilyDraft(
+    application: application,
+    locationId: locationId ?? this.locationId,
+    regionId: regionId ?? this.regionId,
+    districtId: districtId ?? this.districtId,
+    wardId: wardId ?? this.wardId,
+    head: head ?? this.head,
+    poverty: poverty,
+    familyTypeId: familyTypeId,
+    address: address,
+    ethnicity: ethnicity,
+    confirmationNumber: confirmationNumber,
+    confirmationTypeId: confirmationTypeId,
+    isOffline: isOffline,
+  );
+
   Map<String, dynamic> toJson() => {
     'application': application.name,
     'locationId': locationId,
+    'regionId': regionId,
+    'districtId': districtId,
+    'wardId': wardId,
     'head': head.toJson(),
     'poverty': poverty,
     'familyTypeId': familyTypeId,
@@ -240,6 +272,9 @@ class PolicyFamilyDraft {
           orElse: () => PolicyApplication.csu,
         ),
         locationId: _int(json['locationId']) ?? 0,
+        regionId: _int(json['regionId']),
+        districtId: _int(json['districtId']),
+        wardId: _int(json['wardId']),
         head: PolicyInsureeDraft.fromJson(
           Map<String, dynamic>.from(json['head'] as Map),
         ),
@@ -251,23 +286,53 @@ class PolicyFamilyDraft {
         confirmationTypeId: json['confirmationTypeId']?.toString(),
         isOffline: json['isOffline'] != false,
       );
+}
 
-  Map<String, dynamic> toGraphQLInput(String clientMutationId) => {
-    'clientMutationId': clientMutationId,
-    'clientMutationLabel': application == PolicyApplication.hiv
-        ? 'Create HIV beneficiary'
-        : 'Create CSU beneficiary',
-    'locationId': locationId,
-    'poverty': poverty,
-    if (_present(familyTypeId)) 'familyTypeId': familyTypeId,
-    if (_present(address)) 'address': address!.trim(),
-    if (_present(ethnicity)) 'ethnicity': ethnicity,
-    if (_present(confirmationNumber))
-      'confirmationNo': confirmationNumber!.trim(),
-    if (_present(confirmationTypeId)) 'confirmationTypeId': confirmationTypeId,
-    'isOffline': isOffline,
-    'headInsuree': head.toGraphQLInput(application, forFamilyHead: true),
+/// Contribution entered on the APK `Premium.html` form.
+class PolicyPremiumDraft {
+  const PolicyPremiumDraft({
+    required this.localId,
+    required this.amount,
+    required this.receipt,
+    required this.payDate,
+    required this.payType,
+    this.isPhotoFee = false,
+    this.payerId,
+  });
+
+  /// Local premium ID (APK `PremiumId`, sent as `id` by the VIH APK).
+  final int localId;
+  final num amount;
+  final String receipt;
+  final DateTime payDate;
+
+  /// `C` cash, `M` mobile phone, `B` bank transfer.
+  final String payType;
+  final bool isPhotoFee;
+
+  /// Optional; kept locally only (the APK does not send it).
+  final int? payerId;
+
+  Map<String, dynamic> toJson() => {
+    'localId': localId,
+    'amount': amount,
+    'receipt': receipt,
+    'payDate': payDate.toIso8601String(),
+    'payType': payType,
+    'isPhotoFee': isPhotoFee,
+    'payerId': payerId,
   };
+
+  factory PolicyPremiumDraft.fromJson(Map<String, dynamic> json) =>
+      PolicyPremiumDraft(
+        localId: _int(json['localId']) ?? 0,
+        amount: num.tryParse(json['amount']?.toString() ?? '') ?? 0,
+        receipt: json['receipt']?.toString() ?? '',
+        payDate: _dateOrNull(json['payDate']) ?? DateTime(1970),
+        payType: json['payType']?.toString() ?? '',
+        isPhotoFee: json['isPhotoFee'] == true,
+        payerId: _int(json['payerId']),
+      );
 }
 
 class PolicyDraft {
@@ -280,11 +345,17 @@ class PolicyDraft {
     required this.productId,
     required this.officerId,
     this.productCode,
+    this.productName,
     this.policyNumber,
     this.pregnancyAge,
     this.isChequeSante = false,
+    this.hasCycle = false,
+    this.status = PolicyStatusCode.idle,
+    this.effectiveDate,
+    this.premiums = const [],
   });
 
+  /// Server family ID; 0 while the enrolment is local.
   final int familyId;
   final DateTime enrolmentDate;
   final DateTime startDate;
@@ -293,22 +364,50 @@ class PolicyDraft {
   final int productId;
   final int officerId;
   final String? productCode;
+  final String? productName;
   final String? policyNumber;
   final int? pregnancyAge;
   final bool isChequeSante;
+  final bool hasCycle;
 
-  PolicyDraft withFamilyId(int value) => PolicyDraft(
-    familyId: value,
+  /// Local status set by the premium form (not sent; the APK never sends it).
+  final int status;
+  final DateTime? effectiveDate;
+  final List<PolicyPremiumDraft> premiums;
+
+  num get contribution => premiums
+      .where((premium) => !premium.isPhotoFee)
+      .fold<num>(0, (sum, premium) => sum + premium.amount);
+
+  /// APK `getSumPrem`: every premium, photo fees included.
+  num get premiumTotal =>
+      premiums.fold<num>(0, (sum, premium) => sum + premium.amount);
+
+  PolicyDraft withFamilyId(int value) => copyWith(familyId: value);
+
+  PolicyDraft copyWith({
+    int? familyId,
+    DateTime? expiryDate,
+    int? status,
+    DateTime? effectiveDate,
+    List<PolicyPremiumDraft>? premiums,
+  }) => PolicyDraft(
+    familyId: familyId ?? this.familyId,
     enrolmentDate: enrolmentDate,
     startDate: startDate,
-    expiryDate: expiryDate,
-    value: this.value,
+    expiryDate: expiryDate ?? this.expiryDate,
+    value: value,
     productId: productId,
     officerId: officerId,
     productCode: productCode,
+    productName: productName,
     policyNumber: policyNumber,
     pregnancyAge: pregnancyAge,
     isChequeSante: isChequeSante,
+    hasCycle: hasCycle,
+    status: status ?? this.status,
+    effectiveDate: effectiveDate ?? this.effectiveDate,
+    premiums: premiums ?? this.premiums,
   );
 
   Map<String, dynamic> toJson() => {
@@ -320,61 +419,59 @@ class PolicyDraft {
     'productId': productId,
     'officerId': officerId,
     'productCode': productCode,
+    'productName': productName,
     'policyNumber': policyNumber,
     'pregnancyAge': pregnancyAge,
     'isChequeSante': isChequeSante,
+    'hasCycle': hasCycle,
+    'status': status,
+    'effectiveDate': effectiveDate?.toIso8601String(),
+    'premiums': premiums.map((premium) => premium.toJson()).toList(),
   };
 
   factory PolicyDraft.fromJson(Map<String, dynamic> json) => PolicyDraft(
     familyId: _int(json['familyId']) ?? 0,
-    enrolmentDate: DateTime.parse(json['enrolmentDate'].toString()),
-    startDate: DateTime.parse(json['startDate'].toString()),
-    expiryDate: DateTime.parse(json['expiryDate'].toString()),
-    value: json['value'] as num,
+    enrolmentDate: _dateOrNull(json['enrolmentDate']) ?? DateTime(1970),
+    startDate: _dateOrNull(json['startDate']) ?? DateTime(1970),
+    expiryDate: _dateOrNull(json['expiryDate']) ?? DateTime(1970),
+    value: num.tryParse(json['value']?.toString() ?? '') ?? 0,
     productId: _int(json['productId']) ?? 0,
     officerId: _int(json['officerId']) ?? 0,
     productCode: json['productCode']?.toString(),
+    productName: json['productName']?.toString(),
     policyNumber: json['policyNumber']?.toString(),
     pregnancyAge: _int(json['pregnancyAge']),
     isChequeSante: json['isChequeSante'] == true,
+    hasCycle: json['hasCycle'] == true,
+    status: _int(json['status']) ?? PolicyStatusCode.idle,
+    effectiveDate: _dateOrNull(json['effectiveDate']),
+    premiums: (json['premiums'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (item) =>
+              PolicyPremiumDraft.fromJson(Map<String, dynamic>.from(item)),
+        )
+        .toList(growable: false),
   );
-
-  Map<String, dynamic> toGraphQLInput(String clientMutationId) {
-    if (familyId <= 0 || productId <= 0 || officerId <= 0) {
-      throw const FormatException(
-        'Policy requires server family, product, and officer IDs.',
-      );
-    }
-    if (expiryDate.isBefore(startDate)) {
-      throw const FormatException('Policy expiry must follow its start date.');
-    }
-    if (isChequeSante &&
-        (pregnancyAge == null || pregnancyAge! < 1 || pregnancyAge! > 42)) {
-      throw const FormatException(
-        'Pregnancy week is required and must be between 1 and 42.',
-      );
-    }
-    return {
-      'clientMutationId': clientMutationId,
-      'clientMutationLabel': 'Create Policy',
-      'familyId': familyId,
-      'enrollDate': _date(enrolmentDate),
-      'startDate': _date(startDate),
-      'expiryDate': _date(expiryDate),
-      'value': value,
-      'productId': productId,
-      'officerId': officerId,
-      if (_present(policyNumber)) 'policyNumber': policyNumber!.trim(),
-      if (pregnancyAge != null) 'pregnancyAge': pregnancyAge,
-    };
-  }
 }
 
-String _date(DateTime value) => value.toIso8601String().substring(0, 10);
+/// `yyyy-MM-dd`, the format of the APK's GraphQL `Date` scalar.
+String policyDate(DateTime value) {
+  final y = value.year.toString().padLeft(4, '0');
+  final m = value.month.toString().padLeft(2, '0');
+  final d = value.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
 
 bool _present(String? value) => value?.trim().isNotEmpty == true;
 
 int? _int(Object? value) {
   if (value is num) return value.toInt();
   return int.tryParse(value?.toString() ?? '');
+}
+
+DateTime? _dateOrNull(Object? value) {
+  final text = value?.toString();
+  if (text == null || text.isEmpty || text == 'null') return null;
+  return DateTime.tryParse(text);
 }

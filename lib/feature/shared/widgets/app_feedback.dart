@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
 
 import 'app_button.dart';
 
-enum AppFeedbackType { success, error, warning, info }
+enum AppFeedbackType { success, error, offline, warning, info }
 
 /// Displays consistent result feedback in a centered, responsive modal.
 Future<void> showAppFeedbackDialog({
@@ -25,6 +26,11 @@ Future<void> showAppFeedbackDialog({
       icon: Icons.error_rounded,
       color: Theme.of(context).colorScheme.error,
       title: context.tr('Error'),
+    ),
+    AppFeedbackType.offline => (
+      icon: Icons.wifi_off_rounded,
+      color: Theme.of(context).colorScheme.primary,
+      title: context.tr('No Connection'),
     ),
     AppFeedbackType.warning => (
       icon: Icons.warning_amber_rounded,
@@ -94,6 +100,18 @@ Future<void> showAppFeedbackDialog({
                           ),
                       ],
                     ),
+                    if (type == AppFeedbackType.error ||
+                        type == AppFeedbackType.offline)
+                      Center(
+                        child: Lottie.asset(
+                          type == AppFeedbackType.offline
+                              ? 'assets/lottie/No internet connection.json'
+                              : 'assets/lottie/space.json',
+                          width: 150,
+                          height: 120,
+                          repeat: false,
+                        ),
+                      ),
                     const SizedBox(height: 18),
                     Container(
                       padding: const EdgeInsets.all(16),

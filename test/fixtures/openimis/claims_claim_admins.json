@@ -1,0 +1,72 @@
+{
+ "claimAdmins": {
+  "pageInfo": {
+   "hasNextPage": false
+  },
+  "edges": [
+   {
+    "node": {
+     "id": "Q2xhaW1BZG1pbkdRTFR5cGU6NDE=",
+     "code": "CA0001",
+     "lastName": "Admin",
+     "otherNames": "Claim",
+     "healthFacility": {
+      "id": "SGVhbHRoRmFjaWxpdHlHUUxUeXBlOjMx",
+      "code": "HF0001"
+     },
+     "userSet": {
+      "edges": [
+       {
+        "node": {
+         "iUser": {
+          "programSet": {
+           "edges": [
+            {
+             "node": {
+              "idProgram": "1"
+             }
+            },
+            {
+             "node": {
+              "idProgram": "2"
+             }
+            },
+            {
+             "node": {
+              "idProgram": "4"
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "node": {
+     "id": "Q2xhaW1BZG1pbkdRTFR5cGU6NDI=",
+     "code": "CA0002",
+     "lastName": "Other",
+     "otherNames": "Admin",
+     "healthFacility": null,
+     "userSet": {
+      "edges": [
+       {
+        "node": {
+         "iUser": {
+          "programSet": {
+           "edges": []
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

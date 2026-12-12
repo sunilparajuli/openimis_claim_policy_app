@@ -1,0 +1,1 @@
+{"policiesByFamily": {"edges": [{"node": {"policyUuid": "policy-uuid-2", "policyId": "102", "productCode": "CSU01", "productName": "CSU Standard", "officerCode": "E0001", "officerName": "Officer", "enrollDate": "2026-01-15", "effectiveDate": null, "startDate": "2026-01-15", "expiryDate": "2027-01-14"}}]}}

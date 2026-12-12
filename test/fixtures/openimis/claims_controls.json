@@ -1,0 +1,20 @@
+{
+ "control": {
+  "edges": [
+   {
+    "node": {
+     "name": "ClaimAdministrator",
+     "usage": "Claim",
+     "adjustability": "M"
+    }
+   },
+   {
+    "node": {
+     "name": "GuaranteeNo",
+     "usage": "Claim",
+     "adjustability": "N"
+    }
+   }
+  ]
+ }
+}

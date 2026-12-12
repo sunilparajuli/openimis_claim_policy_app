@@ -1,11 +1,35 @@
+import 'dart:typed_data';
+
+/// Insuree as shown by the Enquire screen of the Cameroon APKs.
+///
+/// Built from `GetInsureeInquire` (see `data/remote/insuree_dtos.dart`) or,
+/// offline, from the local enquiry cache (`tblPolicyInquiry` shape).
 class Insuree {
   final String chfId;
+
+  /// `lastName + " " + otherNames`, exactly as the APKs display it.
   final String fullName;
   final String? gender;
+
+  /// ISO date (`yyyy-MM-dd`) as sent by the server.
   final String? dob;
+
+  /// Legacy absolute photo URL (unused by `GetInsureeInquire`).
   final String? photoUrl;
   final String? healthFacilityName;
   final List<InsureePolicy> policies;
+
+  /// Decoded numeric database ID (Claims APK decodes the relay `id`).
+  final String? id;
+  final String? uuid;
+  final String? familyUuid;
+
+  /// `folder/filename` of the server photo, downloadable through
+  /// `ApiEndpoints.insureePhoto`.
+  final String? photoPath;
+
+  /// Inline photo bytes (`photos.photo` base64) or the downloaded file.
+  final Uint8List? photoBytes;
 
   const Insuree({
     required this.chfId,
@@ -15,108 +39,120 @@ class Insuree {
     this.photoUrl,
     this.healthFacilityName,
     this.policies = const [],
+    this.id,
+    this.uuid,
+    this.familyUuid,
+    this.photoPath,
+    this.photoBytes,
   });
 
   InsureePolicy? get activePolicy {
     for (final p in policies) {
-      if (p.status.toLowerCase() == 'active' ||
-          p.status.toLowerCase() == 'ready') {
-        return p;
-      }
+      if (p.isActive) return p;
     }
     return policies.isNotEmpty ? policies.first : null;
   }
 
-  factory Insuree.fromJson(Map<String, dynamic> json) {
-    return Insuree(
-      chfId:
-          json['chfId']?.toString() ?? json['insureeCHFID']?.toString() ?? '',
-      fullName:
-          json['fullName']?.toString() ??
-          json['name']?.toString() ??
-          'Unknown Insuree',
-      gender: json['gender']?.toString(),
-      dob: json['dob']?.toString() ?? json['birthDate']?.toString(),
-      photoUrl: json['photoUrl']?.toString() ?? json['photo']?.toString(),
-      healthFacilityName: json['healthFacility']?['name']?.toString(),
-      policies:
-          (json['policies'] as List<dynamic>?)
-              ?.map((p) => InsureePolicy.fromJson(p as Map<String, dynamic>))
-              .toList() ??
-          [],
-    );
-  }
+  /// Policies APK `Enquire`: "Not covered" when there is no policy, or the
+  /// only policy has no expiry date.
+  bool get isCovered =>
+      !(policies.isEmpty ||
+          (policies.length == 1 && policies.single.expiryDate == null));
 
-  Map<String, dynamic> toJson() => {
-    'chfId': chfId,
-    'fullName': fullName,
-    'gender': gender,
-    'dob': dob,
-    'photoUrl': photoUrl,
-    'healthFacilityName': healthFacilityName,
-    'policies': policies.map((p) => p.toJson()).toList(),
+  Insuree copyWith({Uint8List? photoBytes}) => Insuree(
+    chfId: chfId,
+    fullName: fullName,
+    gender: gender,
+    dob: dob,
+    photoUrl: photoUrl,
+    healthFacilityName: healthFacilityName,
+    policies: policies,
+    id: id,
+    uuid: uuid,
+    familyUuid: familyUuid,
+    photoPath: photoPath,
+    photoBytes: photoBytes ?? this.photoBytes,
+  );
+}
+
+/// Policy status names of the APK `Policy.Status` enum.
+abstract final class InsureePolicyStatus {
+  static const idle = 'IDLE';
+  static const active = 'ACTIVE';
+  static const suspended = 'SUSPENDED';
+  static const expired = 'EXPIRED';
+  static const ready = 'READY';
+
+  /// `FetchInsureeInquire.intAsStatus` (uspAPIGetCoverage values).
+  static String fromServer(int? value) => switch (value) {
+    1 => idle,
+    2 => active,
+    4 => suspended,
+    16 => ready,
+    _ => expired,
   };
 }
 
 class InsureePolicy {
+  /// Product code.
   final String code;
+
+  /// Product name.
   final String name;
-  final String status; // ACTIVE, SUSPENDED, EXPIRED, IDLE
+
+  /// One of [InsureePolicyStatus].
+  final String status;
+
+  /// ISO date (`yyyy-MM-dd`).
   final String? expiryDate;
+  final String? enrollDate;
+  final double? value;
+
+  /// APK `deductibleType`, filled from `product.deductible`. 1/2/3 show a
+  /// single deduction/ceiling, 1.1/2.1/3.1 show IP and OP separately.
+  final double? deductibleType;
   final double? ceilingOp;
   final double? ceilingIp;
   final double? deductibleOp;
   final double? deductibleIp;
+  final int? totalAdmissionsLeft;
   final int? totalVisitsLeft;
   final int? totalConsultationsLeft;
+  final int? totalSurgeriesLeft;
+  final int? totalDeliveriesLeft;
+  final int? totalAntenatalLeft;
   final double? consultationAmountLeft;
+  final double? surgeryAmountLeft;
+  final double? hospitalizationAmountLeft;
+  final double? antenatalAmountLeft;
+  final double? deliveryAmountLeft;
 
   const InsureePolicy({
     required this.code,
     required this.name,
     required this.status,
     this.expiryDate,
+    this.enrollDate,
+    this.value,
+    this.deductibleType,
     this.ceilingOp,
     this.ceilingIp,
     this.deductibleOp,
     this.deductibleIp,
+    this.totalAdmissionsLeft,
     this.totalVisitsLeft,
     this.totalConsultationsLeft,
+    this.totalSurgeriesLeft,
+    this.totalDeliveriesLeft,
+    this.totalAntenatalLeft,
     this.consultationAmountLeft,
+    this.surgeryAmountLeft,
+    this.hospitalizationAmountLeft,
+    this.antenatalAmountLeft,
+    this.deliveryAmountLeft,
   });
 
   bool get isActive =>
-      status.toUpperCase() == 'ACTIVE' || status.toUpperCase() == 'READY';
-
-  factory InsureePolicy.fromJson(Map<String, dynamic> json) {
-    return InsureePolicy(
-      code: json['code']?.toString() ?? '',
-      name: json['name']?.toString() ?? 'Standard Health Policy',
-      status: json['status']?.toString() ?? 'ACTIVE',
-      expiryDate:
-          json['expiryDate']?.toString() ?? json['validityTo']?.toString(),
-      ceilingOp: (json['ceilingOp'] as num?)?.toDouble(),
-      ceilingIp: (json['ceilingIp'] as num?)?.toDouble(),
-      deductibleOp: (json['deductibleOp'] as num?)?.toDouble(),
-      deductibleIp: (json['deductibleIp'] as num?)?.toDouble(),
-      totalVisitsLeft: (json['totalVisitsLeft'] as num?)?.toInt(),
-      totalConsultationsLeft: (json['totalConsultationsLeft'] as num?)?.toInt(),
-      consultationAmountLeft: (json['consultationAmountLeft'] as num?)
-          ?.toDouble(),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-    'code': code,
-    'name': name,
-    'status': status,
-    'expiryDate': expiryDate,
-    'ceilingOp': ceilingOp,
-    'ceilingIp': ceilingIp,
-    'deductibleOp': deductibleOp,
-    'deductibleIp': deductibleIp,
-    'totalVisitsLeft': totalVisitsLeft,
-    'totalConsultationsLeft': totalConsultationsLeft,
-    'consultationAmountLeft': consultationAmountLeft,
-  };
+      status.toUpperCase() == InsureePolicyStatus.active ||
+      status.toUpperCase() == InsureePolicyStatus.ready;
 }

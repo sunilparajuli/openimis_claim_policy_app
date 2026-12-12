@@ -77,10 +77,20 @@ class ApiErrorHandler {
     // Try to extract error message from response
     String message = 'Request failed';
     if (responseData is Map) {
-      message =
-          responseData['message'] as String? ??
-          responseData['error'] as String? ??
-          message;
+      // GraphQL rejects invalid documents/variables with HTTP 400 and
+      // `{"errors": [{"message": ...}]}`; keep that server message.
+      final errors = responseData['errors'];
+      final graphQlMessage =
+          errors is List && errors.isNotEmpty && errors.first is Map
+          ? (errors.first as Map)['message']
+          : null;
+      final detail = graphQlMessage ?? responseData['message'];
+      final fallback = responseData['error'];
+      message = detail is String
+          ? detail
+          : fallback is String
+          ? fallback
+          : message;
     } else if (responseData is String) {
       message = responseData;
     }

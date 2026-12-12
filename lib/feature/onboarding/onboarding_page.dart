@@ -1,21 +1,24 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openimis_claim_policy_app/core/config/onboarding_config.dart';
+import 'package:openimis_claim_policy_app/core/config/startup_config.dart';
 import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
 import 'package:openimis_claim_policy_app/data/local/onboarding_preferences.dart';
 import 'package:openimis_claim_policy_app/feature/shared/navigation/app_router.gr.dart';
 import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.dart';
 import 'package:openimis_claim_policy_app/feature/shared/widgets/app_button.dart';
+import 'package:openimis_claim_policy_app/feature/shared/widgets/startup_image.dart';
 
 @RoutePage()
-class OnboardingPage extends StatefulWidget {
+class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key});
 
   @override
-  State<OnboardingPage> createState() => _OnboardingPageState();
+  ConsumerState<OnboardingPage> createState() => _OnboardingPageState();
 }
 
-class _OnboardingPageState extends State<OnboardingPage> {
+class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
   bool _isFinishing = false;
@@ -49,6 +52,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
     final slide = onboardingSlides[_currentPage];
     final theme = Theme.of(context);
+    final startup =
+        ref.watch(startupConfigProvider).value ?? StartupConfig.defaults;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 350),
@@ -76,8 +81,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   itemCount: onboardingSlides.length,
                   onPageChanged: (index) =>
                       setState(() => _currentPage = index),
-                  itemBuilder: (context, index) =>
-                      _OnboardingSlide(slide: onboardingSlides[index]),
+                  itemBuilder: (context, index) => _OnboardingSlide(
+                    slide: onboardingSlides[index],
+                    imageConfig: startup.onboarding,
+                  ),
                 ),
               ),
               Padding(
@@ -140,9 +147,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
 }
 
 class _OnboardingSlide extends StatelessWidget {
-  const _OnboardingSlide({required this.slide});
+  const _OnboardingSlide({required this.slide, required this.imageConfig});
 
   final OnboardingSlideConfig slide;
+  final StartupImageConfig imageConfig;
 
   @override
   Widget build(BuildContext context) {
@@ -155,39 +163,14 @@ class _OnboardingSlide extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AspectRatio(
-                aspectRatio: 1.2,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: Image.network(
-                    slide.imageUrl,
-                    fit: BoxFit.cover,
-                    frameBuilder: (context, child, frame, _) => AnimatedOpacity(
-                      opacity: frame == null ? 0 : 1,
-                      duration: const Duration(milliseconds: 250),
-                      child: child,
-                    ),
-                    loadingBuilder: (context, child, progress) =>
-                        progress == null
-                        ? child
-                        : Container(
-                            color: Colors.white.withValues(alpha: 0.55),
-                            alignment: Alignment.center,
-                            child: const CircularProgressIndicator(),
-                          ),
-                    errorBuilder: (_, _, _) => Container(
-                      color: Colors.white.withValues(alpha: 0.7),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.health_and_safety_outlined,
-                        size: 72,
-                        color: CustomColors.BrandPurple,
-                      ),
-                    ),
-                  ),
+              if (imageConfig.enabled) ...[
+                SizedBox(
+                  height: 260,
+                  width: 260,
+                  child: StartupImage(config: imageConfig),
                 ),
-              ),
-              const SizedBox(height: 32),
+                const SizedBox(height: 24),
+              ],
               Text(
                 context.tr(slide.title),
                 textAlign: TextAlign.center,

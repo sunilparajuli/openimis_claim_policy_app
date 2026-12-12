@@ -1,0 +1,79 @@
+{
+ "claims": {
+  "totalCount": 1,
+  "edges": [
+   {
+    "node": {
+     "uuid": "6f1d0d3e-0000-0000-0000-000000000001",
+     "code": "HF0001.2026.CSU.0001",
+     "healthFacility": {
+      "code": "HF0001",
+      "name": "Hopital de district"
+     },
+     "program": {
+      "idProgram": "1",
+      "nameProgram": "CSU",
+      "code": "CSU"
+     },
+     "insuree": {
+      "chfId": "120902348063",
+      "lastName": "Doe",
+      "otherNames": "Jane"
+     },
+     "icd": {
+      "name": "Gastroenteritis"
+     },
+     "icd1": {
+      "name": "Paludisme"
+     },
+     "icd2": null,
+     "icd3": null,
+     "icd4": null,
+     "dateClaimed": "2026-10-08",
+     "dateFrom": "2026-10-07",
+     "dateTo": "2026-10-08",
+     "validityFrom": "2026-10-08T10:00:00",
+     "validityTo": null,
+     "visitType": "O",
+     "status": 1,
+     "claimed": "1100.00",
+     "approved": null,
+     "adjustment": null,
+     "explanation": "Rejected",
+     "guaranteeId": null,
+     "services": [
+      {
+       "qtyProvided": "1.00",
+       "qtyApproved": null,
+       "priceAdjusted": null,
+       "priceValuated": null,
+       "explanation": null,
+       "justification": null,
+       "service": {
+        "code": "CONS",
+        "name": "Consultation",
+        "price": "1000.00",
+        "packagetype": "S"
+       }
+      }
+     ],
+     "items": [
+      {
+       "qtyProvided": "1.00",
+       "qtyApproved": "1.00",
+       "priceAdjusted": null,
+       "priceValuated": "100.00",
+       "explanation": null,
+       "justification": null,
+       "item": {
+        "code": "PARA",
+        "name": "Paracetamol",
+        "price": "100.00"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

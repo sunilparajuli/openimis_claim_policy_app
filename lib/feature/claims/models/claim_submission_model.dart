@@ -1,3 +1,4 @@
+import 'package:openimis_claim_policy_app/data/remote/json_read.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/claim_service_item_model.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/diagnosis_model.dart';
 import 'package:openimis_claim_policy_app/feature/claims/models/claim_program.dart';
@@ -10,10 +11,29 @@ enum ClaimVisitType {
   final String code;
   final String label;
   const ClaimVisitType(this.code, this.label);
+
+  static ClaimVisitType? fromCode(String? code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return null;
+  }
 }
 
 class ClaimSubmission {
+  /// Full claim code sent to openIMIS: [claimPrefix] + the typed suffix
+  /// (APK `ClaimPrefix + ClaimCode`).
   final String claimCode;
+
+  /// `HF.YEAR.PROG.` for ordinary programmes, the cheque number for
+  /// Chèque Santé. Empty for claims stored before the prefix existed.
+  final String claimPrefix;
+
+  /// PAL only (`testNumber`).
+  final String? testNumber;
+
+  /// PAL only: TDR result, `true` = Positive, `false` = Negative.
+  final bool? tdr;
   final String healthFacility;
   final String? healthFacilityId;
   final String claimAdmin;
@@ -32,6 +52,9 @@ class ClaimSubmission {
 
   ClaimSubmission({
     required this.claimCode,
+    this.claimPrefix = '',
+    this.testNumber,
+    this.tdr,
     required this.healthFacility,
     this.healthFacilityId,
     required this.claimAdmin,
@@ -49,6 +72,12 @@ class ClaimSubmission {
     this.items = const [],
   });
 
+  /// The part of [claimCode] typed by the user (max 7 characters).
+  String get claimCodeSuffix =>
+      claimPrefix.isNotEmpty && claimCode.startsWith(claimPrefix)
+      ? claimCode.substring(claimPrefix.length)
+      : claimCode;
+
   double get servicesTotal =>
       services.fold(0.0, (sum, item) => sum + item.total);
 
@@ -62,6 +91,9 @@ class ClaimSubmission {
 
   Map<String, dynamic> toJson() => {
     'claimCode': claimCode,
+    'claimPrefix': claimPrefix,
+    'testNumber': testNumber,
+    'tdr': tdr,
     'healthFacility': healthFacility,
     'healthFacilityId': healthFacilityId,
     'claimAdmin': claimAdmin,
@@ -81,7 +113,10 @@ class ClaimSubmission {
 
   factory ClaimSubmission.fromJson(Map<String, dynamic> json) {
     return ClaimSubmission(
-      claimCode: json['claimCode'] as String? ?? '',
+      claimCode: jsonString(json['claimCode']) ?? '',
+      claimPrefix: jsonString(json['claimPrefix']) ?? '',
+      testNumber: jsonString(json['testNumber']),
+      tdr: json['tdr'] == null ? null : jsonBool(json['tdr']),
       healthFacility: json['healthFacility'] as String? ?? '',
       healthFacilityId: json['healthFacilityId'] as String?,
       claimAdmin: json['claimAdmin'] as String? ?? '',

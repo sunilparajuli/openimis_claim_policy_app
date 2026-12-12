@@ -1,0 +1,16 @@
+{
+ "diagnoses": {
+  "pageInfo": {
+   "hasNextPage": true
+  },
+  "edges": [
+   {
+    "node": {
+     "id": "RGlhZ25vc2lzR1FMVHlwZToxMDE=",
+     "code": "A09",
+     "name": "Gastroenteritis"
+    }
+   }
+  ]
+ }
+}

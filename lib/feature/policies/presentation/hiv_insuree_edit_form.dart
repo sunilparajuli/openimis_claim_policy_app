@@ -50,7 +50,7 @@ class _HivInsureeEditFormState extends ConsumerState<HivInsureeEditForm> {
     try {
       final insuree = await ref
           .read(policyEnrollmentRepositoryProvider)
-          .insureeForEdit(mpi, application: PolicyApplication.hiv);
+          .insureeForEdit(mpi);
       if (!mounted) return;
       setState(() {
         _insuree = insuree;

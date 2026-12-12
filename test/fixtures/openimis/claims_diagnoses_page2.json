@@ -1,0 +1,16 @@
+{
+ "diagnoses": {
+  "pageInfo": {
+   "hasNextPage": false
+  },
+  "edges": [
+   {
+    "node": {
+     "id": "RGlhZ25vc2lzR1FMVHlwZToxMDI=",
+     "code": "B54",
+     "name": "Paludisme"
+    }
+   }
+  ]
+ }
+}

@@ -56,27 +56,34 @@ void main() {
     expect(result.administrator.healthFacilityCode, 'RAHOS001');
     expect(result.administrator.healthFacilityName, 'Rapta District Hospital');
     expect(result.diagnoses, isNotEmpty);
-    expect(result.services, hasLength(30001));
-    expect(result.items, hasLength(30001));
+    // Demo server pages GetServices / GetMedications by offset (+100).
+    expect(result.services, hasLength(250));
+    expect(result.items, hasLength(150));
     expect(result.programs.map((program) => program.code), [
       'CSU',
       'CCS',
       'VIH',
+      'PAL',
     ]);
+    // Price-list price wins for services; items keep GetMedications price.
     expect(result.services.singleWhere((item) => item.code == 'A1').price, 15);
     expect(result.items.singleWhere((item) => item.code == '0176').price, 2.5);
     expect(
       result.services
           .singleWhere((item) => item.code == 'SHARED-CCS')
-          .programCode,
-      'CCS',
+          .programId,
+      '2',
     );
     expect(
-      result.items
-          .singleWhere((item) => item.code == 'SHARED-ITEM-CCS')
-          .programCode,
-      'CCS',
+      result.services.singleWhere((item) => item.code == 'PKG01').subItems,
+      hasLength(1),
     );
+    expect(result.eligiblePrograms.map((p) => p.code), [
+      'CSU',
+      'CCS',
+      'VIH',
+      'PAL',
+    ]);
     expect(store.value, same(result));
     expect(
       store.value?.administrator.healthFacilityCode,
@@ -89,6 +96,58 @@ void main() {
       'Diagnoses, Services, Items…',
     ]);
   });
+
+  test(
+    'matches the Claim Admin code case-insensitively like the APK',
+    () async {
+      final repository = ClaimSetupRepository(
+        http,
+        NativeGraphQLService(http),
+        ClaimMasterDataStore(),
+        cache,
+      );
+      final result = await repository.initialize('rhos0011');
+
+      // The server's spelling is kept for the session and later calls.
+      expect(result.administrator.code, 'RHOS0011');
+      expect(result.administrator.healthFacilityCode, 'RAHOS001');
+    },
+  );
+
+  test(
+    'restores the saved catalogue after a restart without the network',
+    () async {
+      await ClaimSetupRepository(
+        http,
+        NativeGraphQLService(http),
+        ClaimMasterDataStore(),
+        cache,
+      ).initialize('RHOS0011');
+
+      // New process: empty memory, and any request would fail.
+      final offlineDio = Dio(BaseOptions(baseUrl: 'https://offline.invalid/'))
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) => handler.reject(
+              DioException(requestOptions: options, error: 'network used'),
+            ),
+          ),
+        );
+      final offlineHttp = DioHttpService(offlineDio);
+      final store = ClaimMasterDataStore();
+      final restored = await ClaimSetupRepository(
+        offlineHttp,
+        NativeGraphQLService(offlineHttp),
+        store,
+        cache,
+      ).restoreSaved('rhos0011');
+
+      expect(restored, isNotNull);
+      expect(restored!.isComplete, isTrue);
+      expect(store.value, same(restored));
+      expect(restored.administrator.code, 'RHOS0011');
+    },
+  );
 
   test('rejects a blank Claim Admin code before network calls', () async {
     final repository = ClaimSetupRepository(

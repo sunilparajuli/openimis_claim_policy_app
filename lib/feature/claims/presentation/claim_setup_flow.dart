@@ -13,17 +13,19 @@ Future<bool> ensureClaimAdministratorConfigured(
   WidgetRef ref,
 ) async {
   final session = ref.read(userSessionProvider).value;
-  final cachedMasterData = ref.read(claimMasterDataStoreProvider).value;
-  final hasCompleteCatalog =
-      cachedMasterData != null &&
-      cachedMasterData.diagnoses.isNotEmpty &&
-      cachedMasterData.services.isNotEmpty &&
-      cachedMasterData.items.isNotEmpty;
-  if (session?.claimAdminCode?.isNotEmpty == true && hasCompleteCatalog) {
-    return true;
-  }
-
   final savedCode = session?.claimAdminCode;
+  if (savedCode?.isNotEmpty == true) {
+    if (ref.read(claimMasterDataStoreProvider).value?.isComplete == true) {
+      return true;
+    }
+    // After an app restart only the saved file has the catalogue; use it
+    // instead of downloading again. Refreshing is done from Synchronize.
+    final saved = await ref
+        .read(claimSetupRepositoryProvider)
+        .restoreSaved(savedCode!);
+    if (saved != null) return context.mounted;
+  }
+  if (!context.mounted) return false;
 
   final result = await showAppBottomSheet<ClaimMasterData>(
     context: context,
@@ -46,4 +48,29 @@ Future<bool> ensureClaimAdministratorConfigured(
         healthFacilityName: admin.healthFacilityName,
       );
   return context.mounted;
+}
+
+/// Downloads the claims catalogue again for the configured administrator
+/// (APK Synchronize -> Download master data) and saves it for offline use.
+Future<void> refreshClaimCatalogue(BuildContext context, WidgetRef ref) async {
+  final code = ref.read(userSessionProvider).value?.claimAdminCode;
+  final result = await showAppBottomSheet<ClaimMasterData>(
+    context: context,
+    isDismissible: false,
+    enableDrag: false,
+    builder: (_) => ClaimSetupSheet(
+      initialCode: code,
+      synchronizeOnOpen: code?.isNotEmpty == true,
+    ),
+  );
+  if (result == null || !context.mounted) return;
+  final admin = result.administrator;
+  await ref
+      .read(userSessionProvider.notifier)
+      .configureClaimAdministrator(
+        code: admin.code,
+        name: admin.displayName,
+        healthFacilityCode: admin.healthFacilityCode,
+        healthFacilityName: admin.healthFacilityName,
+      );
 }

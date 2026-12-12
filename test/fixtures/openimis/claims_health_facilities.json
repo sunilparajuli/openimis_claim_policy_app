@@ -1,0 +1,48 @@
+{
+ "healthFacilities": {
+  "pageInfo": {
+   "hasNextPage": false
+  },
+  "edges": [
+   {
+    "node": {
+     "id": "SGVhbHRoRmFjaWxpdHlHUUxUeXBlOjMx",
+     "code": "HF0001",
+     "program": {
+      "edges": [
+       {
+        "node": {
+         "idProgram": "1"
+        }
+       },
+       {
+        "node": {
+         "idProgram": "2"
+        }
+       },
+       {
+        "node": {
+         "idProgram": "3"
+        }
+       },
+       {
+        "node": {
+         "idProgram": "4"
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "node": {
+     "id": "SGVhbHRoRmFjaWxpdHlHUUxUeXBlOjMy",
+     "code": "HF0002",
+     "program": {
+      "edges": []
+     }
+    }
+   }
+  ]
+ }
+}
