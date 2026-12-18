@@ -66,7 +66,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     _handlingSessionExpiration = true;
 
     try {
-      await ref.read(userSessionProvider.notifier).logout();
+      await ref.read(userSessionProvider.notifier).expire();
 
       final context = _appRouter.navigatorKey.currentContext;
       if (context != null && context.mounted) {

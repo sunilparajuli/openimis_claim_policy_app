@@ -118,6 +118,7 @@ class UserSessionNotifier extends _$UserSessionNotifier {
       name: name,
       healthFacilityCode: healthFacilityCode,
       healthFacilityName: healthFacilityName,
+      username: current.username,
     );
     state = AsyncData(
       current.copyWith(
@@ -161,12 +162,20 @@ class UserSessionNotifier extends _$UserSessionNotifier {
     required String loginMethod,
     String? token,
   }) async {
+    final isGuest = loginMethod == 'guest';
+    final claimAdmin = isGuest
+        ? null
+        : await _savedClaimAdministrator(username);
     final session = UserSession(
       username: username,
       email: email,
-      isGuest: loginMethod == 'guest',
+      isGuest: isGuest,
       loginMethod: loginMethod,
       token: token,
+      claimAdminCode: claimAdmin?.code,
+      claimAdminName: claimAdmin?.name,
+      healthFacilityCode: claimAdmin?.healthFacilityCode,
+      healthFacilityName: claimAdmin?.healthFacilityName,
       enrolmentOfficerCode: null,
     );
 
@@ -180,6 +189,35 @@ class UserSessionNotifier extends _$UserSessionNotifier {
     state = AsyncData(session);
   }
 
+  /// The Claim Admin saved on this device, kept across logins of the same
+  /// user so Claims opens from the saved catalogue instead of downloading it
+  /// again. A different user starts without one.
+  Future<
+    ({
+      String code,
+      String? name,
+      String? healthFacilityCode,
+      String? healthFacilityName,
+    })?
+  >
+  _savedClaimAdministrator(String username) async {
+    final code = await _storage.getClaimAdminCode();
+    if (code == null || code.isEmpty) return null;
+    // Builds before `claim_admin_user` existed: the previous login user.
+    final owner =
+        await _storage.getClaimAdminUser() ?? await _storage.getUsername();
+    if (owner == null || owner.toLowerCase() != username.toLowerCase()) {
+      await _storage.clearClaimAdministrator();
+      return null;
+    }
+    return (
+      code: code,
+      name: await _storage.getClaimAdminName(),
+      healthFacilityCode: await _storage.getHealthFacilityCode(),
+      healthFacilityName: await _storage.getHealthFacilityName(),
+    );
+  }
+
   /// Logout and clear secure storage
   Future<void> logout({bool preserveForBiometrics = false}) async {
     if (preserveForBiometrics) {
@@ -187,6 +225,13 @@ class UserSessionNotifier extends _$UserSessionNotifier {
     } else {
       await _storage.clearAll();
     }
+    state = const AsyncData(null);
+  }
+
+  /// The server rejected the token: drop the session but keep the biometric
+  /// login choice so the fingerprint button still shows on the login page.
+  Future<void> expire() async {
+    await _storage.clearSession();
     state = const AsyncData(null);
   }
 

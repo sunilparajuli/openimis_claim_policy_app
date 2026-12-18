@@ -19,8 +19,53 @@ class AppLocalizations {
 
   bool get isFrench => locale.languageCode == 'fr';
 
-  String translate(String english) =>
-      isFrench ? frenchUiTranslations[english] ?? english : english;
+  String translate(String english) {
+    if (!isFrench) return english;
+    return frenchUiTranslations[english] ??
+        _translateTemplate(english) ??
+        english;
+  }
+
+  /// Keys with `{name}` placeholders match messages built with values, e.g.
+  /// 'No insuree found for MPI {chfId}.' matches 'No insuree found for MPI
+  /// 123.' and the value is copied into the French text.
+  static String? _translateTemplate(String english) {
+    for (final template in _templates) {
+      final match = template.pattern.firstMatch(english);
+      if (match == null) continue;
+      var french = template.french;
+      for (var i = 0; i < template.names.length; i++) {
+        french = french.replaceAll(
+          '{${template.names[i]}}',
+          match.group(i + 1) ?? '',
+        );
+      }
+      return french;
+    }
+    return null;
+  }
+
+  static final List<({RegExp pattern, List<String> names, String french})>
+  _templates = [
+    for (final entry in frenchUiTranslations.entries)
+      if (entry.key.contains('{'))
+        () {
+          final names = <String>[];
+          final pattern = entry.key.splitMapJoin(
+            RegExp(r'\{([A-Za-z]+)\}'),
+            onMatch: (match) {
+              names.add(match.group(1)!);
+              return '(.+?)';
+            },
+            onNonMatch: RegExp.escape,
+          );
+          return (
+            pattern: RegExp('^$pattern\$', dotAll: true),
+            names: names,
+            french: entry.value,
+          );
+        }(),
+  ];
 
   // Common
   String get appTitle => isFrench ? 'openIMIS Santé' : 'openIMIS Healthcare';
@@ -127,6 +172,31 @@ class AppLocalizations {
 
 extension LocalizedUi on BuildContext {
   String tr(String english) => AppLocalizations.of(this).translate(english);
+
+  /// Translates a message that may come from an exception or be several
+  /// lines long: drops Dart exception prefixes, then translates the whole
+  /// text or, failing that, each line.
+  String trMessage(String message) {
+    var text = message.trim();
+    for (final prefix in const [
+      'FormatException: ',
+      'Exception: ',
+      'Bad state: ',
+    ]) {
+      if (text.startsWith(prefix)) text = text.substring(prefix.length);
+    }
+    final whole = tr(text);
+    if (whole != text || !text.contains('\n')) return whole;
+    return text.split('\n').map(tr).join('\n');
+  }
+
+  /// Translates [english] (a template with `{name}` placeholders), then fills
+  /// in [args]: `trArgs('{count} pending', {'count': 3})`.
+  String trArgs(String english, Map<String, Object?> args) {
+    var text = tr(english);
+    args.forEach((name, value) => text = text.replaceAll('{$name}', '$value'));
+    return text;
+  }
 }
 
 class _AppLocalizationsDelegate

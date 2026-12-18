@@ -85,7 +85,9 @@ Future<void> showAppFeedbackDialog({
                         const SizedBox(width: 14),
                         Expanded(
                           child: Text(
-                            title ?? configuration.title,
+                            title == null
+                                ? configuration.title
+                                : context.trMessage(title),
                             style: Theme.of(dialogContext).textTheme.titleLarge
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
@@ -122,7 +124,7 @@ Future<void> showAppFeedbackDialog({
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Text(
-                        message,
+                        context.trMessage(message),
                         style: Theme.of(dialogContext).textTheme.bodyMedium
                             ?.copyWith(
                               height: 1.45,
@@ -140,7 +142,7 @@ Future<void> showAppFeedbackDialog({
                           Navigator.pop(dialogContext);
                           onAction();
                         },
-                        label: Text(actionLabel),
+                        label: Text(context.tr(actionLabel)),
                       ),
                       const SizedBox(height: 10),
                       AppButton(
@@ -223,7 +225,7 @@ class AppErrorMessage extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Text(
-        message,
+        context.trMessage(message),
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),
     ),
@@ -257,11 +259,11 @@ class AppEmptyState extends StatelessWidget {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center),
+          Text(context.trMessage(message), textAlign: TextAlign.center),
           if (description != null) ...[
             const SizedBox(height: 6),
             Text(
-              description!,
+              context.trMessage(description!),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,

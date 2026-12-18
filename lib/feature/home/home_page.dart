@@ -21,6 +21,9 @@ import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.
 import 'package:openimis_claim_policy_app/feature/home/widgets/csu_workspace_panel.dart';
 import 'package:openimis_claim_policy_app/feature/home/providers/home_dashboard_counts_provider.dart';
 import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
+import 'package:openimis_claim_policy_app/feature/shared/providers/csu_master_data_provider.dart';
+import 'package:openimis_claim_policy_app/feature/shared/providers/user_session_provider.dart';
+import 'package:openimis_claim_policy_app/feature/shared/utils/ui_utils.dart';
 
 @RoutePage()
 class HomePage extends ConsumerStatefulWidget {
@@ -430,6 +433,29 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   // Labels mirror Claims content_main.xml and Policies home_content.xml.
   // Server/local policy totals are not yet connected; never present demo counts as data.
+  /// Manual "Download master data": the Policies master data ZIP and, when a
+  /// Claim Admin is set up, its claims catalogue. Both are otherwise only
+  /// downloaded once and then read from the device.
+  Future<void> _downloadMasterData(BuildContext context) async {
+    final policies = ref.read(csuMasterDataProvider.notifier).synchronize();
+    final claimAdminCode = ref.read(userSessionProvider).value?.claimAdminCode;
+    if (claimAdminCode?.isNotEmpty == true) {
+      await refreshClaimCatalogue(context, ref);
+    }
+    await policies;
+    if (!context.mounted) return;
+    final failed = ref.read(csuMasterDataProvider).hasError;
+    showSnackBar(
+      context,
+      context.tr(
+        failed
+            ? 'Unable to download master data. Please try again.'
+            : 'Master data updated',
+      ),
+      type: failed ? SnackBarType.error : SnackBarType.success,
+    );
+  }
+
   Widget _buildKpiDashboard(BuildContext context) {
     final claims = ref.watch(claimDashboardCountsProvider).value;
     final policies = ref.watch(policyDashboardCountsProvider).value;
@@ -670,6 +696,19 @@ class _HomePageState extends ConsumerState<HomePage> {
                   context.mounted) {
                 OfflineClaimsSheet.show(context);
               }
+            },
+          ),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.cloud_download_outlined),
+            title: Text(
+              context.tr('Download master data'),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            subtitle: Text(context.tr('Claims and policies reference data')),
+            onTap: () async {
+              Navigator.pop(context);
+              await _downloadMasterData(context);
             },
           ),
 

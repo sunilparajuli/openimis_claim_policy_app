@@ -323,6 +323,21 @@ class PolicyEnrollmentDatabase {
         .toSet();
   }
 
+  /// Removes a renewal saved on the device before it is sent. A listed
+  /// renewal then shows in the server list again.
+  Future<void> deleteRenewal(String id) async {
+    await init();
+    if (_useFallback || _database == null) {
+      _fallbackRenewals.remove(id);
+      return;
+    }
+    await _database!.delete(
+      _renewalTable,
+      where: 'RenewalKey = ?',
+      whereArgs: [id],
+    );
+  }
+
   Future<void> markRenewalSynced(String id) =>
       _setRenewalStatus(id, statusSynced);
 

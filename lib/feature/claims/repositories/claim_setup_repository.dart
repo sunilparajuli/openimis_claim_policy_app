@@ -41,13 +41,21 @@ class ClaimSetupRepository {
   final ClaimMasterDataStore _store;
   final ClaimMasterDataCache _cache;
 
+  /// Sets up Claims for [claimAdministratorCode]. The catalogue saved by an
+  /// earlier synchronization for the same code is used as-is unless
+  /// [refresh] is true (manual "Download master data").
   Future<ClaimMasterData> initialize(
     String claimAdministratorCode, {
     void Function(String message)? onProgress,
+    bool refresh = false,
   }) async {
     final code = claimAdministratorCode.trim();
     if (code.isEmpty) {
       throw const FormatException('Please enter Claim Admin Code.');
+    }
+    if (!refresh) {
+      final saved = await restoreSaved(code);
+      if (saved != null) return saved;
     }
 
     try {

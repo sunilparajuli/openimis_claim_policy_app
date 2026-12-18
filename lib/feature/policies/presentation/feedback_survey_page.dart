@@ -332,7 +332,9 @@ class _FeedbackSurveyPageState extends ConsumerState<FeedbackSurveyPage>
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Claim: ${rec.claimCode}',
+                                  context.trArgs('Claim: {code}', {
+                                    'code': rec.claimCode,
+                                  }),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 15,
@@ -354,7 +356,14 @@ class _FeedbackSurveyPageState extends ConsumerState<FeedbackSurveyPage>
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Insuree: ${rec.chfId} • Officer: ${rec.officerCode} • Date: ${rec.date}',
+                              context.trArgs(
+                                'Insuree: {chfId} • Officer: {officer} • Date: {date}',
+                                {
+                                  'chfId': rec.chfId,
+                                  'officer': rec.officerCode,
+                                  'date': rec.date,
+                                },
+                              ),
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey,
@@ -362,7 +371,7 @@ class _FeedbackSurveyPageState extends ConsumerState<FeedbackSurveyPage>
                             ),
                             const Divider(height: 16),
                             Text(
-                              'Bribe Asked: ${rec.informalPaymentAsked ? "YES (Reported)" : "No"}',
+                              '${context.tr('Bribe Asked')}: ${context.tr(rec.informalPaymentAsked ? 'YES (Reported)' : 'No')}',
                               style: TextStyle(
                                 color: rec.informalPaymentAsked
                                     ? Colors.red
@@ -371,13 +380,13 @@ class _FeedbackSurveyPageState extends ConsumerState<FeedbackSurveyPage>
                               ),
                             ),
                             Text(
-                              'Satisfied: ${rec.satisfied ? "Yes" : "No"}',
+                              '${context.tr('Satisfied')}: ${context.tr(rec.satisfied ? 'Yes' : 'No')}',
                               style: const TextStyle(fontSize: 13),
                             ),
                             if (rec.notes.isNotEmpty) ...[
                               const SizedBox(height: 4),
                               Text(
-                                'Notes: "${rec.notes}"',
+                                '${context.tr('Notes')}: "${rec.notes}"',
                                 style: const TextStyle(
                                   fontStyle: FontStyle.italic,
                                   fontSize: 12,
@@ -403,7 +412,7 @@ class _FeedbackSurveyPageState extends ConsumerState<FeedbackSurveyPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontSize: 14)),
+        Text(context.tr(title), style: const TextStyle(fontSize: 14)),
         RadioGroup<bool>(
           groupValue: currentVal,
           onChanged: (value) {

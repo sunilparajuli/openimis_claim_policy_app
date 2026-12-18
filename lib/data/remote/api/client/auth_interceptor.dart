@@ -145,7 +145,8 @@ class AuthInterceptor implements Interceptor {
 
   /// Clear tokens and logout user
   Future<void> _clearTokensAndLogout() async {
-    await _storage.clearAll();
+    // Keep the biometric login choice: only the expired session goes.
+    await _storage.clearSession();
     await _onUnauthorized();
 
     if (kDebugMode) {

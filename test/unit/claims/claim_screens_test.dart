@@ -38,7 +38,12 @@ void main() {
     await tester.pumpWidget(_app(const ClaimWizardPage()));
     await tester.pumpAndSettle();
     expect(find.text('Emergency'), findsNothing);
-    expect(find.text('Prefix'), findsOneWidget);
+    // The locked prefix is shown in front of the Claim Code, with a note.
+    expect(find.text('Claim Code'), findsWidgets);
+    expect(
+      find.text('Prefix is locked: facility code, year and program.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -504,6 +504,14 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
                 if (_currentStep > 0) setState(() => _currentStep -= 1);
               },
               controlsBuilder: _controls,
+              // Default is 60 left / 24 right; keep just enough room for the
+              // step line, and 8 on top so floating labels are not clipped.
+              contentPadding: const EdgeInsetsDirectional.only(
+                start: 44,
+                end: 12,
+                top: 8,
+                bottom: 12,
+              ),
               steps: [
                 Step(
                   title: Text(context.tr('Claim Details')),
@@ -544,23 +552,30 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
     if (!isLastStep) {
       return Padding(
         padding: const EdgeInsets.only(top: 16),
+        // Back and Continue share the row equally.
         child: Row(
           children: [
+            if (_currentStep > 0) ...[
+              Expanded(
+                child: AppButton(
+                  variant: AppButtonVariant.secondary,
+                  expanded: true,
+                  onPressed: _isSubmitting ? null : details.onStepCancel,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: Text(context.tr('Back')),
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: AppButton(
                 variant: AppButtonVariant.primary,
+                expanded: true,
                 onPressed: _isSubmitting ? null : details.onStepContinue,
-                child: Text(context.tr('Continue')),
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: Text(context.tr('Continue')),
               ),
             ),
-            if (_currentStep > 0) ...[
-              const SizedBox(width: 12),
-              AppButton(
-                variant: AppButtonVariant.secondary,
-                onPressed: _isSubmitting ? null : details.onStepCancel,
-                child: Text(context.tr('Back')),
-              ),
-            ],
           ],
         ),
       );
@@ -584,7 +599,8 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
       secondary = AppButton(
         variant: AppButtonVariant.secondary,
         onPressed: _isSubmitting ? null : details.onStepCancel,
-        child: Text(context.tr('Back')),
+        icon: const Icon(Icons.arrow_back_rounded),
+        label: Text(context.tr('Back')),
       );
     }
     return Padding(
@@ -613,32 +629,62 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
         .where((program) => program == _selectedProgram)
         .firstOrNull;
     final now = DateTime.now();
+    Widget pair(Widget first, Widget second) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: first),
+        const SizedBox(width: 8),
+        Expanded(child: second),
+      ],
+    );
+    final showClaimAdmin =
+        _repository.adjustability('ClaimAdministrator') != 'N';
+    final facility = AppTextField(
+      controller: _healthFacilityController,
+      readOnly: true,
+      maxLength: ClaimFormRules.facilityCodeMaxLength,
+      decoration: InputDecoration(
+        labelText: context.tr('Health Facility Code'),
+        prefixIcon: const Icon(Icons.local_hospital),
+        counterText: '',
+      ),
+    );
+    final startDate = AppDateField(
+      labelText: context.tr('Start Date'),
+      value: _startDate,
+      enabled: !_locked,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      onChanged: (date) => setState(() => _selectStartDate(date)),
+    );
+    final endDate = AppDateField(
+      labelText: context.tr('End Date'),
+      value: _endDate,
+      enabled: !_locked,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      onChanged: (date) => setState(() => _selectEndDate(date)),
+    );
     return Column(
       children: [
-        AppTextField(
-          controller: _healthFacilityController,
-          readOnly: true,
-          maxLength: ClaimFormRules.facilityCodeMaxLength,
-          decoration: InputDecoration(
-            labelText: context.tr('Health Facility Code'),
-            prefixIcon: const Icon(Icons.local_hospital),
-            counterText: '',
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_repository.adjustability('ClaimAdministrator') != 'N') ...[
-          AppTextField(
-            controller: _claimAdminController,
-            readOnly: true,
-            maxLength: ClaimFormRules.facilityCodeMaxLength,
-            decoration: InputDecoration(
-              labelText: context.tr('Claim Admin'),
-              prefixIcon: const Icon(Icons.person),
-              counterText: '',
+        // Facility and Claim Admin side by side.
+        if (showClaimAdmin)
+          pair(
+            facility,
+            AppTextField(
+              controller: _claimAdminController,
+              readOnly: true,
+              maxLength: ClaimFormRules.facilityCodeMaxLength,
+              decoration: InputDecoration(
+                labelText: context.tr('Claim Admin'),
+                prefixIcon: const Icon(Icons.person),
+                counterText: '',
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-        ],
+          )
+        else
+          facility,
+        const SizedBox(height: 12),
         AppTextField(
           controller: _chfIdController,
           readOnly: _locked,
@@ -657,23 +703,7 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
           ),
         ),
         const SizedBox(height: 12),
-        AppDateField(
-          labelText: context.tr('Start Date'),
-          value: _startDate,
-          enabled: !_locked,
-          firstDate: DateTime(2000),
-          lastDate: DateTime(now.year + 1, 12, 31),
-          onChanged: (date) => setState(() => _selectStartDate(date)),
-        ),
-        const SizedBox(height: 12),
-        AppDateField(
-          labelText: context.tr('End Date'),
-          value: _endDate,
-          enabled: !_locked,
-          firstDate: DateTime(2000),
-          lastDate: DateTime(now.year + 1, 12, 31),
-          onChanged: (date) => setState(() => _selectEndDate(date)),
-        ),
+        pair(startDate, endDate),
         const SizedBox(height: 12),
         AppDropdownField<ClaimProgram>(
           value: programValue,
@@ -697,39 +727,23 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
           },
         ),
         const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 3,
-              child: AppTextField(
-                controller: _prefixController,
-                readOnly: _locked || !_isCheque,
-                decoration: InputDecoration(
-                  labelText: context.tr(_isCheque ? 'Cheque Number' : 'Prefix'),
-                  prefixIcon: Icon(
-                    _isCheque
-                        ? Icons.receipt_long_outlined
-                        : Icons.lock_outline,
-                  ),
-                ),
+        if (_isCheque)
+          // Chèque Santé: the cheque number is typed, then the claim code.
+          pair(
+            AppTextField(
+              controller: _prefixController,
+              readOnly: _locked,
+              decoration: InputDecoration(
+                labelText: context.tr('Cheque Number'),
+                prefixIcon: const Icon(Icons.receipt_long_outlined),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: AppTextField(
-                controller: _claimCodeController,
-                readOnly: _locked,
-                maxLength: ClaimFormRules.claimCodeInputMaxLength,
-                decoration: InputDecoration(
-                  labelText: context.tr('Claim Code'),
-                  counterText: '',
-                ),
-              ),
-            ),
-          ],
-        ),
+            _claimCodeField(),
+          )
+        else
+          // The prefix is fixed (facility.year.programme.), so it is shown in
+          // front of the claim code and the code gets the full width.
+          _claimCodeField(lockedPrefix: _prefixController.text),
         if (_selectedProgram?.isPal == true) ...[
           const SizedBox(height: 12),
           AppTextField(
@@ -780,6 +794,32 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
           onChanged: (type) => setState(() => _visitType = type),
         ),
       ],
+    );
+  }
+
+  Widget _claimCodeField({String? lockedPrefix}) {
+    final hasPrefix = lockedPrefix != null && lockedPrefix.isNotEmpty;
+    return AppTextField(
+      controller: _claimCodeController,
+      readOnly: _locked,
+      maxLength: ClaimFormRules.claimCodeInputMaxLength,
+      decoration: InputDecoration(
+        labelText: context.tr('Claim Code'),
+        counterText: '',
+        prefixIcon: lockedPrefix == null
+            ? null
+            : const Icon(Icons.lock_outline),
+        prefixText: hasPrefix ? lockedPrefix : null,
+        floatingLabelBehavior: hasPrefix ? FloatingLabelBehavior.always : null,
+        helperText: lockedPrefix == null
+            ? null
+            : context.tr(
+                hasPrefix
+                    ? 'Prefix is locked: facility code, year and program.'
+                    : 'Select a program to set the prefix.',
+              ),
+        helperMaxLines: 2,
+      ),
     );
   }
 
@@ -932,12 +972,27 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
           value: _money.format(_grandTotal),
           emphasized: true,
         ),
-        for (final (label, value) in rows)
-          ListTile(
-            dense: true,
-            title: Text(context.tr(label)),
-            subtitle: Text(value),
-          ),
+        const SizedBox(height: 12),
+        // Two columns on phones, three on wider screens.
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const spacing = 12.0;
+            final columns = constraints.maxWidth >= 600 ? 3 : 2;
+            final width =
+                (constraints.maxWidth - spacing * (columns - 1)) / columns;
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final (label, value) in rows)
+                  SizedBox(
+                    width: width,
+                    child: _ReviewField(label: context.tr(label), value: value),
+                  ),
+              ],
+            );
+          },
+        ),
       ],
     );
   }
@@ -970,5 +1025,36 @@ class _ClaimWizardPageState extends ConsumerState<ClaimWizardPage> {
       formatMoney: _money.format,
     );
     if (item != null && mounted) setState(() => _selectedItems.add(item));
+  }
+}
+
+/// One label/value cell of the Review grid.
+class _ReviewField extends StatelessWidget {
+  const _ReviewField({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value.isEmpty ? '—' : value,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
   }
 }

@@ -146,6 +146,9 @@ class OfflinePolicyEnrollmentRepository {
   Future<List<PolicyRenewalRecord>> pendingRenewals() =>
       _database.pendingRenewals();
 
+  /// Deletes a renewal saved on the device (not yet sent).
+  Future<void> deleteRenewal(String id) => _database.deleteRenewal(id);
+
   Future<Set<int>> handledRenewalIds() => _database.handledRenewalIds();
 
   /// Marks a renewal already sent to the server (online discontinue).

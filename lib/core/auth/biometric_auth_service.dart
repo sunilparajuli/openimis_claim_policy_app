@@ -26,10 +26,11 @@ class BiometricAuthService {
     }
   }
 
-  Future<bool> authenticate() async {
+  /// [reason] is the (translated) text of the system fingerprint prompt.
+  Future<bool> authenticate({String? reason}) async {
     try {
       return await _localAuth.authenticate(
-        localizedReason: 'Authenticate to access openIMIS',
+        localizedReason: reason ?? 'Authenticate to access openIMIS',
         biometricOnly: true,
         persistAcrossBackgrounding: true,
       );
@@ -43,6 +44,12 @@ class BiometricAuthService {
   Future<void> markSetupOffered() => _storage.setBiometricSetupOffered(true);
   Future<void> setEnabled(bool enabled) =>
       _storage.setBiometricEnabled(enabled);
+
+  Future<void> saveCredentials(String username, String password) =>
+      _storage.saveBiometricCredentials(username: username, password: password);
+  Future<({String username, String password})?> credentials() =>
+      _storage.getBiometricCredentials();
+  Future<void> deleteCredentials() => _storage.deleteBiometricCredentials();
 }
 
 final biometricAuthServiceProvider = Provider<BiometricAuthService>((ref) {
@@ -66,9 +73,9 @@ class BiometricEnabledNotifier extends AsyncNotifier<bool> {
   @override
   Future<bool> build() => _service.isEnabled();
 
-  Future<bool> enable() async {
+  Future<bool> enable({String? reason}) async {
     if (!await _service.isAvailable()) return false;
-    if (!await _service.authenticate()) return false;
+    if (!await _service.authenticate(reason: reason)) return false;
     await _service.setEnabled(true);
     state = const AsyncData(true);
     return true;
@@ -76,6 +83,7 @@ class BiometricEnabledNotifier extends AsyncNotifier<bool> {
 
   Future<void> disable() async {
     await _service.setEnabled(false);
+    await _service.deleteCredentials();
     state = const AsyncData(false);
   }
 

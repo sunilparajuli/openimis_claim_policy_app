@@ -26,10 +26,32 @@ class SecureStorageService {
   static const String _claimAdminNameKey = 'claim_admin_name';
   static const String _healthFacilityCodeKey = 'health_facility_code';
   static const String _healthFacilityNameKey = 'health_facility_name';
+  static const String _claimAdminUserKey = 'claim_admin_user';
   static const String _enrolmentOfficerCodeKey = 'enrolment_officer_code';
   static const String _biometricEnabledKey = 'biometric_enabled';
   static const String _biometricSetupOfferedKey = 'biometric_setup_offered';
   static const String _sessionActiveKey = 'session_active';
+  static const String _biometricUsernameKey = 'biometric_username';
+  static const String _biometricPasswordKey = 'biometric_password';
+
+  /// Display currency (`currencyProvider`), a device setting.
+  static const String _displayCurrencyKey = 'display_currency';
+
+  /// Survive a session reset (expired token): the device owner's biometric
+  /// choice, display currency and Claim Admin set-up (APK: the Claim Admin
+  /// code and its catalogue stay on the device until changed).
+  static const Set<String> _deviceKeys = {
+    _claimAdminCodeKey,
+    _claimAdminNameKey,
+    _healthFacilityCodeKey,
+    _healthFacilityNameKey,
+    _claimAdminUserKey,
+    _biometricEnabledKey,
+    _biometricSetupOfferedKey,
+    _biometricUsernameKey,
+    _biometricPasswordKey,
+    _displayCurrencyKey,
+  };
 
   /// Save authentication token
   Future<void> saveAuthToken(String token) async {
@@ -87,7 +109,11 @@ class SecureStorageService {
     required String name,
     required String healthFacilityCode,
     required String healthFacilityName,
+    String? username,
   }) async {
+    if (username != null) {
+      await _storage.write(key: _claimAdminUserKey, value: username);
+    }
     await _storage.write(key: _claimAdminCodeKey, value: code);
     await _storage.write(key: _claimAdminNameKey, value: name);
     await _storage.write(
@@ -107,12 +133,16 @@ class SecureStorageService {
   Future<String?> getHealthFacilityName() =>
       _storage.read(key: _healthFacilityNameKey);
 
+  /// Login user that configured the saved Claim Admin.
+  Future<String?> getClaimAdminUser() => _storage.read(key: _claimAdminUserKey);
+
   Future<void> clearClaimAdministrator() async {
     await Future.wait([
       _storage.delete(key: _claimAdminCodeKey),
       _storage.delete(key: _claimAdminNameKey),
       _storage.delete(key: _healthFacilityCodeKey),
       _storage.delete(key: _healthFacilityNameKey),
+      _storage.delete(key: _claimAdminUserKey),
     ]);
   }
 
@@ -151,6 +181,39 @@ class SecureStorageService {
   /// Clear all stored data
   Future<void> clearAll() async {
     await _storage.deleteAll();
+  }
+
+  /// Removes the session (token, user, Claim Admin) but keeps the biometric
+  /// login choice, its credentials and the display currency, so an expired
+  /// token does not reset them.
+  Future<void> clearSession() async {
+    final keys = (await _storage.readAll()).keys.toList();
+    for (final key in keys) {
+      if (!_deviceKeys.contains(key)) await _storage.delete(key: key);
+    }
+  }
+
+  /// Credentials used to sign in again after a biometric check, so a fresh
+  /// token is requested instead of reusing an expired one.
+  Future<void> saveBiometricCredentials({
+    required String username,
+    required String password,
+  }) async {
+    await _storage.write(key: _biometricUsernameKey, value: username);
+    await _storage.write(key: _biometricPasswordKey, value: password);
+  }
+
+  Future<({String username, String password})?>
+  getBiometricCredentials() async {
+    final username = await _storage.read(key: _biometricUsernameKey);
+    final password = await _storage.read(key: _biometricPasswordKey);
+    if (username == null || username.isEmpty || password == null) return null;
+    return (username: username, password: password);
+  }
+
+  Future<void> deleteBiometricCredentials() async {
+    await _storage.delete(key: _biometricUsernameKey);
+    await _storage.delete(key: _biometricPasswordKey);
   }
 
   /// Credentials may remain after logout only to support explicit biometric login.

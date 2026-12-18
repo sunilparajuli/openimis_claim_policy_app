@@ -349,6 +349,39 @@ void main() {
       );
     });
 
+    test('a server without the renewal API reports it clearly', () async {
+      // Live test-csuapps server: the Cameroon policy module has no
+      // policyRenewals / deletePolicyRenewals.
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.badResponse,
+              response: Response(
+                requestOptions: options,
+                statusCode: 400,
+                data: {
+                  'errors': [
+                    {
+                      'message':
+                          'Cannot query field "policyRenewals" on type "Query". '
+                          'Did you mean "policyValues", "policies" or '
+                          '"policyOfficers"?',
+                    },
+                  ],
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await expectLater(
+        PolicyRenewalRepository(graphql, http).fetchRenewals(),
+        throwsA(isA<PolicyRenewalsUnavailable>()),
+      );
+    });
+
     test('receipt check posts ReceiptNo/CHFID with api-version 3', () async {
       final requests = <RequestOptions>[];
       var answer = 'true';

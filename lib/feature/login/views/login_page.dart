@@ -5,6 +5,7 @@ import 'package:openimis_claim_policy_app/core/localization/app_localizations.da
 import 'package:openimis_claim_policy_app/core/localization/language_selector_widget.dart';
 import 'package:openimis_claim_policy_app/core/auth/biometric_auth_service.dart';
 import 'package:openimis_claim_policy_app/core/config/startup_config.dart';
+import 'package:openimis_claim_policy_app/data/remote/api/error/api_error.dart';
 import 'package:openimis_claim_policy_app/feature/login/models/login_request_model.dart';
 import 'package:openimis_claim_policy_app/feature/login/models/login_response_model.dart';
 import 'package:openimis_claim_policy_app/feature/login/providers/login_notifier_provider.dart';
@@ -50,7 +51,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => _completePasswordLogin(value),
           );
-        case AsyncError(:final error):
+        // A biometric sign-in reports its own errors (it may fall back to
+        // the saved session when offline).
+        case AsyncError(:final error) when !_authenticatingBiometric:
           showSnackBar(
             context,
             '${context.tr('Login Failed')}: ${_message(error)}',
@@ -252,6 +255,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final service = ref.read(biometricAuthServiceProvider);
     final alreadyEnabled = await service.isEnabled();
     final available = await service.isAvailable();
+    // Empty after a biometric sign-in, which already used the saved ones.
+    final password = _passwordController.text;
+    if (alreadyEnabled && password.isNotEmpty) {
+      // Keep the saved password current (it may have been changed).
+      await service.saveCredentials(response.userName, password);
+    }
     if (!mounted) return;
 
     if (!alreadyEnabled && available) {
@@ -288,7 +297,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (enable == true && mounted) {
         final enabled = await ref
             .read(biometricEnabledProvider.notifier)
-            .enable();
+            .enable(reason: context.tr('Authenticate to access openIMIS'));
+        if (enabled && password.isNotEmpty) {
+          await service.saveCredentials(response.userName, password);
+        }
         if (!enabled && mounted) {
           await showAppFeedbackDialog(
             context: context,
@@ -304,10 +316,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Future<void> _tryBiometricLogin() async {
     if (_authenticatingBiometric) return;
     final enabled = await ref.read(biometricEnabledProvider.future);
+    final service = ref.read(biometricAuthServiceProvider);
+    final credentials = await service.credentials();
     final sessionNotifier = ref.read(userSessionProvider.notifier);
     final hasSavedSession = await sessionNotifier.hasSavedSession();
     if (!mounted) return;
-    if (!enabled || !hasSavedSession) {
+    if (!enabled || (credentials == null && !hasSavedSession)) {
       showAppFeedbackDialog(
         context: context,
         type: AppFeedbackType.info,
@@ -319,28 +333,64 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
 
     setState(() => _authenticatingBiometric = true);
-    final authenticated = await ref
-        .read(biometricAuthServiceProvider)
-        .authenticate();
-    if (!mounted) return;
-    setState(() => _authenticatingBiometric = false);
-    if (authenticated) {
+    try {
+      final authenticated = await service.authenticate(
+        reason: context.tr('Authenticate to access openIMIS'),
+      );
+      if (!mounted) return;
+      if (!authenticated) {
+        showSnackBar(
+          context,
+          context.tr(
+            'Biometric authentication was cancelled or could not be verified.',
+          ),
+          type: SnackBarType.error,
+        );
+        return;
+      }
+
+      if (credentials != null) {
+        // Sign in again for a fresh token: a saved one expires on the server.
+        _userNameController.text = credentials.username;
+        await ref
+            .read(loginProvider.notifier)
+            .login(
+              LoginRequestModel(
+                userName: credentials.username,
+                password: credentials.password,
+              ),
+            );
+        if (!mounted) return;
+        final error = ref.read(loginProvider).error;
+        // Success is finished by the loginProvider listener.
+        if (error == null) return;
+        if (!_isOffline(error) || !hasSavedSession) {
+          showSnackBar(
+            context,
+            '${context.tr('Login Failed')}: ${_message(error)}',
+            type: SnackBarType.error,
+          );
+          return;
+        }
+      }
+
+      // Offline, or enabled from Settings without a saved password: reopen
+      // the saved session so offline work can continue.
       final restored = await sessionNotifier.restoreSavedSession();
       if (!mounted) return;
       if (restored?.isAuthenticated == true) {
         _userNameController.text = restored!.username ?? '';
         context.router.replaceAll([const HomeWithTabsRoute()]);
       }
-    } else {
-      showSnackBar(
-        context,
-        context.tr(
-          'Biometric authentication was cancelled or could not be verified.',
-        ),
-        type: SnackBarType.error,
-      );
+    } finally {
+      if (mounted) setState(() => _authenticatingBiometric = false);
     }
   }
+
+  static bool _isOffline(Object error) =>
+      error is ApiError &&
+      (error.type == ApiErrorType.network ||
+          error.type == ApiErrorType.timeout);
 
   static String _message(Object error) {
     if (error is FormatException) return error.message;

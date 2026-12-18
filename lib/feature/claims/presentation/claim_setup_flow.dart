@@ -61,6 +61,7 @@ Future<void> refreshClaimCatalogue(BuildContext context, WidgetRef ref) async {
     builder: (_) => ClaimSetupSheet(
       initialCode: code,
       synchronizeOnOpen: code?.isNotEmpty == true,
+      refresh: true,
     ),
   );
   if (result == null || !context.mounted) return;

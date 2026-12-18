@@ -19,6 +19,20 @@ final policyRenewalRepositoryProvider = Provider<PolicyRenewalRepository>(
   ),
 );
 
+/// The server has no renewal API: the Cameroon policy module (`mngoe/
+/// openimis-be-policy_py` `test-csu` / `main-csu`) exposes neither
+/// `policyRenewals` nor `deletePolicyRenewals`, so `GetRenewals` fails there
+/// with "Cannot query field". The Policies APKs fail the same way.
+class PolicyRenewalsUnavailable implements Exception {
+  const PolicyRenewalsUnavailable();
+
+  static const message =
+      'This server does not provide policy renewals. Renewals cannot be listed or sent.';
+
+  @override
+  String toString() => message;
+}
+
 /// Result of the APK renewal receipt check.
 enum ReceiptCheck {
   /// `200 true`, any other status, or no answer (offline): accepted.
@@ -42,7 +56,9 @@ class PolicyRenewalRepository {
 
   /// APK `FetchPolicyRenewals`.
   Future<List<PolicyRenewal>> fetchRenewals() async {
-    final data = await _graphql.query(PolicyQueries.getRenewals);
+    final data = await _withRenewalApi(
+      () => _graphql.query(PolicyQueries.getRenewals),
+    );
     return relayNodes(data['policyRenewals'])
         .map(PolicyRenewalDto.fromJson)
         .whereType<PolicyRenewal>()
@@ -51,10 +67,12 @@ class PolicyRenewalRepository {
 
   /// APK `DeletePolicyRenewalGraphQLRequest.delete(uuid)`.
   Future<void> deleteRenewal(String uuid) async {
-    final data = await _graphql.mutate(
-      PolicyQueries.deleteRenewal,
-      variables: {'input': PolicyMutationInputs.deleteRenewal(uuid)},
-      options: Options(extra: const {'no_retry': true}),
+    final data = await _withRenewalApi(
+      () => _graphql.mutate(
+        PolicyQueries.deleteRenewal,
+        variables: {'input': PolicyMutationInputs.deleteRenewal(uuid)},
+        options: Options(extra: const {'no_retry': true}),
+      ),
     );
     if (jsonMap(data['deletePolicyRenewals']) == null) {
       throw const FormatException('Missing deletePolicyRenewals response.');
@@ -71,6 +89,24 @@ class PolicyRenewalRepository {
       throw PolicyRecordNotFound("Renewal with id '$id' doesn't exists");
     }
     await deleteRenewal(renewal.uuid);
+  }
+
+  /// Turns the GraphQL "Cannot query field" schema error for the renewal
+  /// fields into [PolicyRenewalsUnavailable].
+  static Future<T> _withRenewalApi<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on ApiError catch (error) {
+      if (isMissingRenewalApi(error)) throw const PolicyRenewalsUnavailable();
+      rethrow;
+    }
+  }
+
+  static bool isMissingRenewalApi(ApiError error) {
+    final message = error.message;
+    return message.contains('Cannot query field') &&
+        (message.contains('"policyRenewals"') ||
+            message.contains('"deletePolicyRenewals"'));
   }
 
   /// APK `Renewal.isValidate` receipt check

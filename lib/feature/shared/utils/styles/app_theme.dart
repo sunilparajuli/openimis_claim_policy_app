@@ -4,6 +4,20 @@ import 'package:openimis_claim_policy_app/feature/shared/utils/styles/app_color.
 
 /// App theme mirroring openimis-profile-app styling
 class AppThemes {
+  /// Shared size of filled, outlined and text buttons (a little smaller than
+  /// the earlier 24 x 16 padding, 16 px text).
+  static const double _buttonHeight = 44;
+  static const double _buttonRadius = 14;
+  static const EdgeInsets _buttonPadding = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 10,
+  );
+  static const TextStyle _buttonTextStyle = TextStyle(
+    fontFamily: 'Poppins',
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
+  );
+
   static ThemeData appTheme(Brightness brightness) {
     final colors = brightness == Brightness.light
         ? AppColor.lightColor
@@ -167,17 +181,16 @@ class AppThemes {
               ? CustomColors.BrandPurple
               : const Color(0xFFB388FF),
           foregroundColor: Colors.white,
-          elevation: 10,
+          elevation: 2,
           shadowColor: colors.primaryColor.withValues(alpha: 0.25),
+          // Same size and shape as outlined buttons, so paired actions
+          // (Back / Continue, Scan QR / Verify) line up.
+          minimumSize: const Size(64, _buttonHeight),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(_buttonRadius),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          textStyle: const TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+          padding: _buttonPadding,
+          textStyle: _buttonTextStyle,
         ),
       ),
 
@@ -187,11 +200,7 @@ class AppThemes {
           foregroundColor: isLight
               ? CustomColors.BrandPurple
               : const Color(0xFFB388FF),
-          textStyle: const TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: _buttonTextStyle,
         ),
       ),
 
@@ -204,14 +213,12 @@ class AppThemes {
           side: BorderSide(
             color: isLight ? CustomColors.BrandPurple : const Color(0xFFB388FF),
           ),
+          minimumSize: const Size(64, _buttonHeight),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(_buttonRadius),
           ),
-          textStyle: const TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          padding: _buttonPadding,
+          textStyle: _buttonTextStyle,
         ),
       ),
 

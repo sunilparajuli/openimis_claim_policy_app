@@ -105,6 +105,7 @@ class _InsureeEnquiryPageState extends ConsumerState<InsureeEnquiryPage> {
       appBar: AppAppBar(
         title: Text(AppLocalizations.of(context).insureeVerificationTitle),
       ),
+      bottomNavigationBar: _buildActionBar(context),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -166,14 +167,29 @@ class _InsureeEnquiryPageState extends ConsumerState<InsureeEnquiryPage> {
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => _searchInsuree(),
           ),
-          const SizedBox(height: 12),
-          Row(
+        ],
+      ),
+    );
+  }
+
+  /// Scan QR and Verify, pinned at the bottom like a navigation bar, with the
+  /// same style and width.
+  Widget _buildActionBar(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      elevation: 8,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(
             children: [
               Expanded(
                 child: Tooltip(
                   message: context.tr('Scan insuree QR code'),
                   child: AppButton(
-                    variant: AppButtonVariant.secondary,
+                    variant: AppButtonVariant.primary,
                     expanded: true,
                     onPressed: _isLoading ? null : _scanInsuree,
                     icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -194,7 +210,7 @@ class _InsureeEnquiryPageState extends ConsumerState<InsureeEnquiryPage> {
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

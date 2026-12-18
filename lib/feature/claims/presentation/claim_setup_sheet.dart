@@ -9,10 +9,14 @@ class ClaimSetupSheet extends ConsumerStatefulWidget {
     super.key,
     this.initialCode,
     this.synchronizeOnOpen = false,
+    this.refresh = false,
   });
 
   final String? initialCode;
   final bool synchronizeOnOpen;
+
+  /// Download again even when a saved catalogue exists for the code.
+  final bool refresh;
 
   @override
   ConsumerState<ClaimSetupSheet> createState() => _ClaimSetupSheetState();
@@ -54,6 +58,7 @@ class _ClaimSetupSheetState extends ConsumerState<ClaimSetupSheet> {
           .read(claimSetupRepositoryProvider)
           .initialize(
             _codeController.text,
+            refresh: widget.refresh,
             onProgress: (message) {
               if (mounted) setState(() => _progress = message);
             },
@@ -88,7 +93,7 @@ class _ClaimSetupSheetState extends ConsumerState<ClaimSetupSheet> {
                 children: [
                   const AppLoadingIndicator(),
                   const SizedBox(height: 20),
-                  Text(_progress!, textAlign: TextAlign.center),
+                  Text(context.tr(_progress!), textAlign: TextAlign.center),
                   const SizedBox(height: 8),
                   Text(
                     context.tr(

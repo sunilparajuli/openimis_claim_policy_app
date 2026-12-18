@@ -70,8 +70,8 @@ class ApiError implements Exception {
     }
   }
 
+  /// Shown when a screen displays the error directly (`'$error'`), so the
+  /// user sees the readable (translatable) message, not the type dump.
   @override
-  String toString() =>
-      'ApiError(type: $type, message: $message, '
-      'statusCode: $statusCode)';
+  String toString() => userMessage;
 }

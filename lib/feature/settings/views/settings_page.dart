@@ -11,7 +11,8 @@ import 'permissions_page.dart';
 import 'package:openimis_claim_policy_app/feature/settings/data/app_log_store.dart';
 import 'package:openimis_claim_policy_app/feature/settings/data/archive_password_store.dart';
 import 'package:openimis_claim_policy_app/feature/settings/views/widgets/apk_settings_sections.dart';
-import 'package:openimis_claim_policy_app/core/config/currency_provider.dart';
+import 'package:openimis_claim_policy_app/feature/settings/views/widgets/biometric_login_card.dart';
+import 'package:openimis_claim_policy_app/feature/settings/views/widgets/currency_field.dart';
 import 'package:openimis_claim_policy_app/core/config/claim_form_requirements_provider.dart';
 import 'package:openimis_claim_policy_app/core/auth/biometric_auth_service.dart';
 import 'package:openimis_claim_policy_app/core/config/startup_config.dart';
@@ -24,8 +25,6 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
-    final currency = ref.watch(currencyProvider);
-    final biometricEnabled = ref.watch(biometricEnabledProvider);
     final claimRequirements = ref.watch(claimFormRequirementsProvider);
     final session = ref.watch(userSessionProvider).value;
     final startup =
@@ -43,46 +42,7 @@ class SettingsPage extends ConsumerWidget {
                 child: StartupImage(config: startup.settings),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: AppDropdownField<String>(
-              key: ValueKey(currency.value),
-              value: currency.value ?? 'USD',
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: context.tr('Currency'),
-                helperText: context.tr(
-                  'Display currency only; amounts are not converted.',
-                ),
-              ),
-              items: currencies.entries
-                  .map(
-                    (entry) => DropdownMenuItem(
-                      value: entry.key,
-                      child: Text('${entry.key} — ${context.tr(entry.value)}'),
-                    ),
-                  )
-                  .toList(),
-              onChanged: currency.isLoading
-                  ? null
-                  : (code) async {
-                      if (code == null) return;
-                      try {
-                        await ref.read(currencyProvider.notifier).select(code);
-                      } catch (_) {
-                        if (context.mounted) {
-                          showAppFeedbackDialog(
-                            context: context,
-                            type: AppFeedbackType.error,
-                            message: context.tr(
-                              'Unable to save currency. Please try again.',
-                            ),
-                          );
-                        }
-                      }
-                    },
-            ),
-          ),
+          const Padding(padding: EdgeInsets.all(16), child: CurrencyField()),
           ListTile(
             leading: const Icon(Icons.security_outlined),
             title: Text(context.tr('Permissions')),
@@ -207,43 +167,8 @@ class SettingsPage extends ConsumerWidget {
             const AppLogsCard(),
           ],
           AppSectionHeader(title: context.tr('Security')),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: SwitchListTile(
-              value: biometricEnabled.value ?? false,
-              onChanged: biometricEnabled.isLoading
-                  ? null
-                  : (enable) async {
-                      if (!enable) {
-                        await ref
-                            .read(biometricEnabledProvider.notifier)
-                            .disable();
-                        return;
-                      }
-                      final enabled = await ref
-                          .read(biometricEnabledProvider.notifier)
-                          .enable();
-                      if (!enabled && context.mounted) {
-                        showSnackBar(
-                          context,
-                          context.tr(
-                            'Biometrics are unavailable or authentication was cancelled.',
-                          ),
-                          type: SnackBarType.error,
-                        );
-                      }
-                    },
-              title: Text(context.tr('Biometric Login')),
-              subtitle: Text(
-                biometricEnabled.value == true
-                    ? context.tr('Enabled')
-                    : context.tr('Disabled'),
-              ),
-              secondary: Icon(
-                Icons.fingerprint,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
+          const BiometricLoginCard(
+            margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           ),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

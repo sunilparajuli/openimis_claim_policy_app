@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openimis_claim_policy_app/core/native/native_bridge.dart';
 import 'package:openimis_claim_policy_app/core/monitoring/error_reporting.dart';
@@ -14,6 +16,12 @@ void sharedMain(AppConfig appConfig, {List overrides = const []}) async {
   // Settings > Logs (Policies APK debug log files).
   AppLogStore.instance.install();
   await init(appConfig);
+  // Listed under Settings > licences (bundled onboarding font).
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Dancing Script',
+    ], await rootBundle.loadString('assets/licenses/DancingScript-OFL.txt'));
+  });
 
   final allOverrides = [
     appProvider.overrideWithValue(

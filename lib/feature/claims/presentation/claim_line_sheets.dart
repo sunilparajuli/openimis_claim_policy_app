@@ -151,8 +151,10 @@ class _ServicePickerSheetState extends State<_ServicePickerSheet> {
         children: [
           AppAutocompleteField<MedicalService>(
             options: widget.services,
-            minSearchLength: 1,
-            maxResults: 50,
+            // List entries as soon as the field is focused (scroll for
+            // more); typing narrows them. Every match is listed.
+            minSearchLength: 0,
+            maxResults: null,
             labelText: context.tr('Medical Service'),
             hintText: context.tr('Type a service name or code'),
             prefixIcon: const Icon(Icons.medical_services_outlined),
@@ -322,8 +324,10 @@ class _ItemPickerSheetState extends State<_ItemPickerSheet> {
         children: [
           AppAutocompleteField<MedicationItem>(
             options: widget.items,
-            minSearchLength: 1,
-            maxResults: 50,
+            // List entries as soon as the field is focused (scroll for
+            // more); typing narrows them. Every match is listed.
+            minSearchLength: 0,
+            maxResults: null,
             labelText: context.tr('Medication / Item'),
             hintText: context.tr('Type an item name or code'),
             prefixIcon: const Icon(Icons.medication_outlined),

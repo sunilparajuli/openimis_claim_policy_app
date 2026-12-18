@@ -37,8 +37,9 @@ class AppAutocompleteField<T extends Object> extends StatelessWidget {
   /// Minimum number of typed characters before options are searched.
   final int minSearchLength;
 
-  /// Maximum number of suggestions exposed to the popup at once.
-  final int maxResults;
+  /// Maximum number of suggestions exposed to the popup at once; `null`
+  /// shows every match (the popup list is built lazily).
+  final int? maxResults;
   final bool enabled;
   final VoidCallback? onCleared;
 
@@ -56,14 +57,14 @@ class AppAutocompleteField<T extends Object> extends StatelessWidget {
       optionsBuilder: (value) {
         final query = value.text.trim().toLowerCase();
         if (query.length < minSearchLength) return <T>[];
-        return values
-            .where((option) {
-              final searchable =
-                  searchStringForOption?.call(option) ??
-                  displayStringForOption(option);
-              return searchable.toLowerCase().contains(query);
-            })
-            .take(maxResults);
+        final matches = values.where((option) {
+          final searchable =
+              searchStringForOption?.call(option) ??
+              displayStringForOption(option);
+          return searchable.toLowerCase().contains(query);
+        });
+        final limit = maxResults;
+        return limit == null ? matches : matches.take(limit);
       },
       onSelected: onSelected,
       fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
@@ -118,7 +119,7 @@ class AppAutocompleteField<T extends Object> extends StatelessWidget {
               child: results.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(16),
-                      child: Text(noResultsText),
+                      child: Text(context.tr(noResultsText)),
                     )
                   : Scrollbar(
                       child: ListView.builder(

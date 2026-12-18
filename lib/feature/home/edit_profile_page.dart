@@ -99,7 +99,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                 ),
                 validator: (value) {
                   if (value == null || value.isEmpty) {
-                    return 'Please enter your name';
+                    return context.tr('Please enter your name');
                   }
                   return null;
                 },
@@ -120,10 +120,10 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                 keyboardType: TextInputType.emailAddress,
                 validator: (value) {
                   if (value == null || value.isEmpty) {
-                    return 'Please enter your email';
+                    return context.tr('Please enter your email');
                   }
                   if (!value.contains('@')) {
-                    return 'Please enter a valid email';
+                    return context.tr('Please enter a valid email');
                   }
                   return null;
                 },
@@ -185,7 +185,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
       // TODO: Save profile data
       showSnackBar(
         context,
-        'Profile updated successfully',
+        context.tr('Profile updated successfully'),
         type: SnackBarType.success,
       );
       context.router.maybePop();

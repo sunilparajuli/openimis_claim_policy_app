@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
 import 'package:openimis_claim_policy_app/feature/shared/widgets/app_bottom_sheet.dart';
 import 'package:openimis_claim_policy_app/feature/shared/widgets/app_button.dart';
 
@@ -43,7 +44,7 @@ class AppStatusBadge extends StatelessWidget {
               const SizedBox(width: 5),
             ],
             Text(
-              label,
+              context.tr(label),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: color,
                 fontWeight: FontWeight.w700,
@@ -86,7 +87,7 @@ class AppSectionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  context.tr(title),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.w600,
@@ -95,7 +96,7 @@ class AppSectionHeader extends StatelessWidget {
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(
-                    subtitle!,
+                    context.tr(subtitle!),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -233,15 +234,15 @@ Future<bool?> showAppConfirmationSheet({
         children: [
           Icon(icon, color: accent),
           const SizedBox(width: 12),
-          Expanded(child: Text(title)),
+          Expanded(child: Text(context.tr(title))),
         ],
       ),
-      content: Text(message),
+      content: Text(context.trMessage(message)),
       actions: [
         AppButton(
           variant: AppButtonVariant.text,
           onPressed: () => Navigator.pop(sheetContext, false),
-          label: Text(cancelLabel),
+          label: Text(context.tr(cancelLabel)),
         ),
         AppButton(
           onPressed: () => Navigator.pop(sheetContext, true),
@@ -251,7 +252,7 @@ Future<bool?> showAppConfirmationSheet({
                   foregroundColor: scheme.onError,
                 )
               : null,
-          label: Text(confirmLabel),
+          label: Text(context.tr(confirmLabel)),
         ),
       ],
     );

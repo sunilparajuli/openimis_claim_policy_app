@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand blue (CustomColors.BrandPurple), shared by the system and Flutter splash. -->
+    <color name="splash_background">#1DA1F2</color>
+</resources>

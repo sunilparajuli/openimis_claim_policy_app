@@ -55,7 +55,14 @@ flutter:
     - assets/images/
     - assets/config/
     - assets/lottie/
+    - assets/licenses/
+    - assets/onboarding_images/
   fonts:
+    # Cursive onboarding taglines. SIL OFL 1.1, see
+    # assets/licenses/DancingScript-OFL.txt.
+    - family: DancingScript
+      fonts:
+        - asset: assets/fonts/DancingScript-Variable.ttf
     - family: Poppins
       fonts:
         - asset: assets/fonts/Poppins-Regular.ttf

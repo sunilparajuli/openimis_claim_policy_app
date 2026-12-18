@@ -192,6 +192,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Claim pickers list entries on focus before any typing', (
+    tester,
+  ) async {
+    final options = List.generate(
+      30000,
+      (index) => 'SRV-${index.toString().padLeft(5, '0')} Service $index',
+    );
+    await tester.pumpWidget(
+      host(
+        AppAutocompleteField<String>(
+          options: options,
+          minSearchLength: 0,
+          maxResults: null,
+          displayStringForOption: (option) => option,
+          onSelected: (_) {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(TextFormField));
+    await tester.pump();
+    expect(find.text('SRV-00000 Service 0'), findsOneWidget);
+    expect(find.byType(ListTile), findsAtLeastNWidgets(5));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Date cancellation preserves value and external updates render', (
     tester,
   ) async {

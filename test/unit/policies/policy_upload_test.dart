@@ -316,5 +316,30 @@ void main() {
       expect(result.failed, 1); // unlisted renewal: not in GetRenewals
       expect(await database.handledRenewalIds(), {5, 0});
     });
+
+    test('a saved renewal can be deleted before it is sent', () async {
+      remote = FakePolicyRemote();
+      await database.saveRenewal(
+        OfflinePolicyRenewal(
+          id: 'r1',
+          renewalId: 5,
+          renewalUuid: 'renewal-5',
+          officerCode: 'E1',
+          chfId: '111',
+          receiptNo: 'RC',
+          productCode: 'CSU01',
+          amount: '0',
+          date: DateTime(2026),
+          createdAt: DateTime(2026),
+        ),
+      );
+      await repository().deleteRenewal('r1');
+
+      expect(await database.pendingRenewals(), isEmpty);
+      // The server renewal is offered in the list again.
+      expect(await database.handledRenewalIds(), isEmpty);
+      await repository().synchronize();
+      expect(renewals.deleted, isEmpty);
+    });
   });
 }

@@ -89,6 +89,10 @@ const frenchUiTranslations = <String, String>{
   'Security': 'Sécurité',
   'Biometric Login': 'Connexion biométrique',
   'Use biometrics': 'Utiliser la biométrie',
+  'Enter your password to use your fingerprint for login.':
+      'Saisissez votre mot de passe pour vous connecter avec votre empreinte digitale.',
+  'Username': 'Nom d’utilisateur',
+  'Password': 'Mot de passe',
   'Authenticating…': 'Authentification…',
   'Enable biometric login?': 'Activer la connexion biométrique ?',
   'Use fingerprint or Face ID to securely access your saved session next time.':
@@ -480,6 +484,24 @@ const frenchUiTranslations = <String, String>{
   'Unable to select photo.': 'Impossible de sélectionner la photo.',
   'Select a product': 'Sélectionnez un produit',
   'Download master data': 'Télécharger les données de référence',
+  'No renewals from this server': 'Aucun renouvellement sur ce serveur',
+  'Saved on this device': 'Enregistrés sur cet appareil',
+  'Sync': 'Synchroniser',
+  'Prefix is locked: facility code, year and program.':
+      'Préfixe verrouillé : code de l’établissement, année et programme.',
+  'Select a program to set the prefix.':
+      'Choisissez un programme pour définir le préfixe.',
+  'Delete renewal': 'Supprimer le renouvellement',
+  'Delete this renewal saved on the device? It will not be sent.':
+      'Supprimer ce renouvellement enregistré sur l’appareil ? Il ne sera pas envoyé.',
+  'Waiting to be sent to the server': 'En attente d’envoi au serveur',
+  'This server does not provide policy renewals. Renewals cannot be listed or sent.':
+      'Ce serveur ne fournit pas les renouvellements de police. Ils ne peuvent pas être listés ni envoyés.',
+  'Claims and policies reference data':
+      'Données de référence des prestations et des polices',
+  'Master data updated': 'Données de référence mises à jour',
+  'Unable to download master data. Please try again.':
+      'Impossible de télécharger les données de référence. Veuillez réessayer.',
   'Synchronize master data before renewing a policy.':
       'Synchronisez les données de référence avant de renouveler une police.',
   'Premium paid': 'Prime payée',
@@ -764,4 +786,140 @@ const frenchUiTranslations = <String, String>{
   'No enrolled families available': 'Aucune famille enrôlée',
   'No families match your search':
       'Aucune famille ne correspond à votre recherche',
+  // --- Completed 2026-12-18: strings that were still shown in English. ---
+  // Keys with {name} placeholders also translate messages built with values.
+  'Authenticate to access openIMIS':
+      'Authentifiez-vous pour accéder à openIMIS',
+  'Please enter your name': 'Veuillez saisir votre nom',
+  'Please enter your email': 'Veuillez saisir votre e-mail',
+  'Please enter a valid email': 'Veuillez saisir un e-mail valide',
+  'Profile updated successfully': 'Profil mis à jour',
+  'CSU Cameroon workspace': 'Espace de travail CSU Cameroun',
+  'Synchronize master data': 'Synchroniser les données de référence',
+  'Products': 'Produits',
+  'Programs': 'Programmes',
+  'Facilities': 'Formations sanitaires',
+  'Available applications': 'Applications disponibles',
+  'Enter and synchronize medical claims':
+      'Saisir et synchroniser les prestations médicales',
+  'Policies CSU': 'Polices CSU',
+  'Enroll families and beneficiaries':
+      'Enrôler les familles et les bénéficiaires',
+  'Policies HIV': 'Polices VIH',
+  'HIV workflow detected in master data':
+      'Parcours VIH détecté dans les données de référence',
+  'Master data is not available. Tap sync to retry.':
+      'Données de référence indisponibles. Appuyez sur synchroniser pour réessayer.',
+  'Downloading master data…': 'Téléchargement des données de référence…',
+  'Master data not synchronized': 'Données de référence non synchronisées',
+  'Available offline': 'Disponible hors ligne',
+  'Up to date': 'À jour',
+  'Last sync': 'Dernière synchronisation',
+  'Guest User': 'Utilisateur invité',
+  'Loading version...': 'Chargement de la version...',
+  'Choose your preferred method': 'Choisissez votre moyen de contact',
+  'Phone Call': 'Appel téléphonique',
+  'Chat with us on WhatsApp': 'Discutez avec nous sur WhatsApp',
+  'October 2026': 'Octobre 2026',
+  'FHIR R4 • GraphQL • Offline support':
+      'FHIR R4 • GraphQL • Fonctionnement hors ligne',
+  'openIMIS Global Initiative': 'Initiative mondiale openIMIS',
+  '© 2016-2026 openIMIS Initiative\nSDC & GIZ Development Cooperation':
+      '© 2016-2026 Initiative openIMIS\nCoopération au développement DDC & GIZ',
+  'App Version': 'Version de l’application',
+  'Release Date': 'Date de publication',
+  'Core Architecture': 'Architecture',
+  'License': 'Licence',
+  'Initiative': 'Initiative',
+  'No Connection': 'Pas de connexion',
+  'Request Timeout': 'Délai dépassé',
+  'Server Error': 'Erreur du serveur',
+  'Unauthorized': 'Non autorisé',
+  'Access Denied': 'Accès refusé',
+  'Not Found': 'Introuvable',
+  'Cancelled': 'Annulé',
+  'No matching results': 'Aucun résultat',
+  'Empty GraphQL response from server': 'Réponse vide du serveur',
+  'Bribe Asked': 'Pot-de-vin demandé',
+  'Satisfied': 'Satisfait',
+  'Notes': 'Notes',
+  'Claim: {code}': 'Prestation : {code}',
+  'Insuree: {chfId} • Officer: {officer} • Date: {date}':
+      'Assuré : {chfId} • Agent : {officer} • Date : {date}',
+  'Dx': 'Diag.',
+  'Uploading…': 'Envoi en cours…',
+  'Upload Selected ({count})': 'Envoyer la sélection ({count})',
+  'Upload complete: {count} selected claim(s) uploaded.':
+      'Envoi terminé : {count} prestation(s) sélectionnée(s) envoyée(s).',
+  'Upload completed with errors: {synced} uploaded, {failed} failed.':
+      'Envoi terminé avec des erreurs : {synced} envoyée(s), {failed} en échec.',
+  '{count} claim(s) ready to upload':
+      '{count} prestation(s) prête(s) à envoyer',
+  '{selected} of {total} selected': '{selected} sur {total} sélectionnée(s)',
+  'Sec Dg {n}': 'Diag. sec. {n}',
+  'Exported': 'Exportée',
+  'Archived': 'Archivée',
+  'Exported in protected XML archive': 'Exportée dans une archive XML protégée',
+  'Synchronized': 'Synchronisé',
+  'Programs…': 'Programmes…',
+  'Loading offline claim catalogue…':
+      'Chargement du catalogue hors ligne des prestations…',
+  'No diagnoses returned by openIMIS.':
+      'Aucun diagnostic renvoyé par openIMIS.',
+  'Services and items mapping is incomplete.':
+      'Le référentiel des prestations et articles est incomplet.',
+  'No price list found for Claim Administrator.':
+      'Aucune liste de prix trouvée pour l’administrateur de prestations.',
+  'Failed to create claim': 'Échec de la création de la prestation',
+  'Offline claim payload is unavailable':
+      'Les données hors ligne de la prestation sont indisponibles',
+  'The report response is incomplete.': 'La réponse du rapport est incomplète.',
+  'Invalid commission response.': 'Réponse des commissions invalide.',
+  'Commission lookup failed.': 'Échec de la recherche des commissions.',
+  'Invalid commission records.': 'Données de commissions invalides.',
+  'Invalid login response from openIMIS.':
+      'Réponse de connexion openIMIS invalide.',
+  'The server rejected the mutation.': 'Le serveur a refusé l’opération.',
+  'Insuree UUID is required for an update.':
+      'L’identifiant de l’assuré est requis pour la mise à jour.',
+  // Messages built with values (matched as templates).
+  "Error while creating policy for beneficiary '{chfId}'":
+      "Erreur lors de la création de la police du bénéficiaire '{chfId}'",
+  "Error while creating contribution for beneficiary '{chfId}'":
+      "Erreur lors de la création de la contribution du bénéficiaire '{chfId}'",
+  "Error while create beneficiary '{chfId}'":
+      "Erreur lors de la création du bénéficiaire '{chfId}'",
+  "Error while updating insuree '{chfId}'":
+      "Erreur lors de la mise à jour de l’assuré '{chfId}'",
+  "Error while creating insuree '{chfId}'":
+      "Erreur lors de la création de l’assuré '{chfId}'",
+  "Error while creating claim '{code}'":
+      "Erreur lors de la création de la prestation '{code}'",
+  "No insuree found with MPI: '{chfId}'":
+      "Aucun assuré trouvé avec le MPI : '{chfId}'",
+  "No beneficiary found with MPI: '{chfId}'":
+      "Aucun bénéficiaire trouvé avec le MPI : '{chfId}'",
+  'No insuree found for MPI {chfId}.':
+      'Aucun assuré trouvé pour le MPI {chfId}.',
+  "Renewal with id '{id}' doesn't exists":
+      "Le renouvellement '{id}' n’existe pas",
+  "No policy found with family uuid: '{uuid}'":
+      "Aucune police trouvée pour la famille '{uuid}'",
+  'Insurance Number must contain at least {count} characters':
+      'Le numéro d’assurance doit contenir au moins {count} caractères',
+  'Insurance Number must contain at most {count} characters':
+      'Le numéro d’assurance doit contenir au plus {count} caractères',
+  'Cheque number must contain at least {count} characters':
+      'Le numéro de chèque doit contenir au moins {count} caractères',
+  'Missing server ID for {label}.': 'Identifiant serveur manquant : {label}.',
+  'Enquiry': 'Vérification',
+  'Preparing your workspace…': 'Préparation de votre espace…',
+  'Restoring your session…': 'Restauration de votre session…',
+  'Powered by openIMIS': 'Propulsé par openIMIS',
+  'Health insurance means no family faces illness alone.':
+      'Avec l’assurance santé, aucune famille n’affronte seule la maladie.',
+  'Care comes first; the claim follows, even without a network.':
+      'Les soins d’abord ; la prestation suit, même sans réseau.',
+  'One card, one record: covered care wherever you go.':
+      'Une carte, un dossier : des soins couverts partout où vous allez.',
 };

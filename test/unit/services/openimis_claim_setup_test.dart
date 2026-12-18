@@ -149,6 +149,44 @@ void main() {
     },
   );
 
+  test(
+    'entering a code with a saved catalogue skips the download until refresh',
+    () async {
+      await ClaimSetupRepository(
+        http,
+        NativeGraphQLService(http),
+        ClaimMasterDataStore(),
+        cache,
+      ).initialize('RHOS0011');
+
+      var requests = 0;
+      final countingDio = Dio(BaseOptions(baseUrl: 'https://api.github.com/'))
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              requests++;
+              handler.next(options);
+            },
+          ),
+        )
+        ..interceptors.add(OpenImisMockInterceptor(forceDemo: true));
+      final countingHttp = DioHttpService(countingDio);
+      final repository = ClaimSetupRepository(
+        countingHttp,
+        NativeGraphQLService(countingHttp),
+        ClaimMasterDataStore(),
+        cache,
+      );
+
+      final saved = await repository.initialize('rhos0011');
+      expect(saved.isComplete, isTrue);
+      expect(requests, 0);
+
+      await repository.initialize('RHOS0011', refresh: true);
+      expect(requests, greaterThan(0));
+    },
+  );
+
   test('rejects a blank Claim Admin code before network calls', () async {
     final repository = ClaimSetupRepository(
       http,

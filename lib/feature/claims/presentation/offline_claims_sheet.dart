@@ -45,6 +45,24 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
     _loadPendingClaims();
   }
 
+  /// Deletes a claim saved on the device (APK `DeleteClaim`).
+  Future<void> _deleteClaim(OfflineClaimRecord record) async {
+    final confirmed = await showAppConfirmationSheet(
+      context: context,
+      title: context.tr('Delete Claim'),
+      message: context.tr('Do you want to delete this claim?'),
+      confirmLabel: context.tr('Delete Claim'),
+      cancelLabel: context.tr('No'),
+      destructive: true,
+      icon: Icons.delete_outline,
+    );
+    if (confirmed != true || !mounted) return;
+    await ref
+        .read(pendingClaimsCountProvider.notifier)
+        .deleteClaim(record.claimUuid);
+    if (mounted) await _loadPendingClaims();
+  }
+
   Future<void> _loadPendingClaims() async {
     setState(() => _isLoading = true);
     final repo = ref.read(offlineClaimRepositoryProvider);
@@ -79,16 +97,19 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
       final failures = result.failures
           .map(
             (failure) =>
-                '${failure.claimCode} : ${context.tr(failure.message)}'
-                '${failure.detail == null ? '' : '\n${failure.detail}'}',
+                '${failure.claimCode} : ${context.trMessage(failure.message)}'
+                '${failure.detail == null ? '' : '\n${context.trMessage(failure.detail!)}'}',
           )
           .join('\n');
       showAppFeedbackDialog(
         context: context,
         type: allSucceeded ? AppFeedbackType.success : AppFeedbackType.warning,
         message: allSucceeded
-            ? 'Upload complete: ${result.syncedCount} selected claim(s) uploaded.'
-            : 'Upload completed with errors: ${result.syncedCount} uploaded, ${result.failedCount} failed.\n$failures',
+            ? context.trArgs(
+                'Upload complete: {count} selected claim(s) uploaded.',
+                {'count': result.syncedCount},
+              )
+            : '${context.trArgs('Upload completed with errors: {synced} uploaded, {failed} failed.', {'synced': result.syncedCount, 'failed': result.failedCount})}\n$failures',
       );
     }
   }
@@ -147,10 +168,7 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
       showAppFeedbackDialog(
         context: context,
         type: AppFeedbackType.error,
-        message: error
-            .toString()
-            .replaceFirst('Bad state: ', '')
-            .replaceFirst('FormatException: ', ''),
+        message: context.trMessage(error.toString()),
       );
     } finally {
       if (mounted) setState(() => _isSyncing = false);
@@ -195,7 +213,9 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${_records.length} claim(s) ready to upload',
+                      context.trArgs('{count} claim(s) ready to upload', {
+                        'count': _records.length,
+                      }),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: Colors.grey.shade600,
                       ),
@@ -289,7 +309,10 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                             : (value) => _toggleSelectAll(value == true),
                         title: Text(context.tr('Select all')),
                         subtitle: Text(
-                          '${_selectedClaimUuids.length} of ${_records.length} selected',
+                          context.trArgs('{selected} of {total} selected', {
+                            'selected': _selectedClaimUuids.length,
+                            'total': _records.length,
+                          }),
                         ),
                         controlAffinity: ListTileControlAffinity.leading,
                       ),
@@ -326,7 +349,20 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                                       }),
                                 controlAffinity:
                                     ListTileControlAffinity.leading,
-                                contentPadding: const EdgeInsets.all(16),
+                                secondary: IconButton(
+                                  key: Key('claim_delete_${rec.claimUuid}'),
+                                  tooltip: context.tr('Delete Claim'),
+                                  onPressed: _isSyncing
+                                      ? null
+                                      : () => _deleteClaim(rec),
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                                contentPadding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  16,
+                                  4,
+                                  16,
+                                ),
                                 title: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -378,7 +414,7 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                                         const SizedBox(width: 4),
                                         Expanded(
                                           child: Text(
-                                            'Insurance No: ${rec.insureeChfId}',
+                                            '${context.tr('Insurance No')}: ${rec.insureeChfId}',
                                             style: const TextStyle(
                                               fontSize: 13,
                                             ),
@@ -397,7 +433,7 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                                     if (rec.submission != null) ...[
                                       const SizedBox(height: 4),
                                       Text(
-                                        'Dx: ${rec.submission!.primaryDiagnosis.code} - ${rec.submission!.primaryDiagnosis.name}',
+                                        '${context.tr('Dx')}: ${rec.submission!.primaryDiagnosis.code} - ${rec.submission!.primaryDiagnosis.name}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -410,12 +446,7 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                                         true) ...[
                                       const SizedBox(height: 6),
                                       Text(
-                                        rec.uploadMessage!
-                                            .replaceFirst(
-                                              'FormatException: ',
-                                              '',
-                                            )
-                                            .replaceFirst('Bad state: ', ''),
+                                        context.trMessage(rec.uploadMessage!),
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: Theme.of(
@@ -472,8 +503,10 @@ class _OfflineClaimsSheetState extends ConsumerState<OfflineClaimsSheet> {
                       icon: const Icon(Icons.sync),
                       label: Text(
                         _isSyncing
-                            ? 'Uploading…'
-                            : 'Upload Selected (${_selectedClaimUuids.length})',
+                            ? context.tr('Uploading…')
+                            : context.trArgs('Upload Selected ({count})', {
+                                'count': _selectedClaimUuids.length,
+                              }),
                       ),
                       style: AppButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),

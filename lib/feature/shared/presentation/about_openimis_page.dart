@@ -56,18 +56,23 @@ class AboutOpenImisPage extends StatelessWidget {
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 children: [
-                  _infoRow('App Version', '2.1.0 (Build 2026.10)'),
+                  _infoRow(context, 'App Version', '2.1.0 (Build 2026.10)'),
                   const Divider(),
-                  _infoRow('Release Date', 'October 2026'),
+                  _infoRow(context, 'Release Date', context.tr('October 2026')),
                   const Divider(),
                   _infoRow(
+                    context,
                     'Core Architecture',
-                    'FHIR R4 • GraphQL • Offline support',
+                    context.tr('FHIR R4 • GraphQL • Offline support'),
                   ),
                   const Divider(),
-                  _infoRow('License', 'GNU AGPL v3.0'),
+                  _infoRow(context, 'License', 'GNU AGPL v3.0'),
                   const Divider(),
-                  _infoRow('Initiative', 'openIMIS Global Initiative'),
+                  _infoRow(
+                    context,
+                    'Initiative',
+                    context.tr('openIMIS Global Initiative'),
+                  ),
                 ],
               ),
             ),
@@ -93,7 +98,9 @@ class AboutOpenImisPage extends StatelessWidget {
 
           Center(
             child: Text(
-              '© 2016-2026 openIMIS Initiative\nSDC & GIZ Development Cooperation',
+              context.tr(
+                '© 2016-2026 openIMIS Initiative\nSDC & GIZ Development Cooperation',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
             ),
@@ -103,11 +110,14 @@ class AboutOpenImisPage extends StatelessWidget {
     );
   }
 
-  Widget _infoRow(String label, String value) {
+  Widget _infoRow(BuildContext context, String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
+        Text(
+          context.tr(label),
+          style: const TextStyle(fontSize: 13, color: Colors.grey),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Text(

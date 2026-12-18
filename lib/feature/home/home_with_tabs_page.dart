@@ -32,9 +32,14 @@ class _HomeWithTabsPageState extends ConsumerState<HomeWithTabsPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(
-      () => ref.read(csuMasterDataProvider.notifier).synchronize(),
-    );
+    // Download the master data only when nothing is saved yet; later updates
+    // are manual (Download master data), like the APKs.
+    Future.microtask(() async {
+      final saved = await ref.read(csuMasterDataProvider.future);
+      if (saved == null && mounted) {
+        await ref.read(csuMasterDataProvider.notifier).synchronize();
+      }
+    });
   }
 
   Future<void> _selectNavigationItem(int index) async {

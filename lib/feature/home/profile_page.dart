@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openimis_claim_policy_app/core/auth/biometric_auth_service.dart';
 import 'package:openimis_claim_policy_app/core/localization/app_localizations.dart';
+import 'package:openimis_claim_policy_app/feature/settings/views/widgets/biometric_login_card.dart';
+import 'package:openimis_claim_policy_app/feature/settings/views/widgets/currency_field.dart';
 import 'package:openimis_claim_policy_app/feature/shared/app_flavour/app_config.dart';
 import 'package:openimis_claim_policy_app/feature/shared/navigation/app_router.gr.dart';
 import 'package:openimis_claim_policy_app/feature/shared/providers/user_session_provider.dart';
@@ -21,7 +23,6 @@ class ProfilePage extends ConsumerStatefulWidget {
 
 class _ProfilePageState extends ConsumerState<ProfilePage> {
   PackageInfo? _packageInfo;
-  bool _notificationsEnabled = true;
 
   @override
   void initState() {
@@ -42,7 +43,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final userSession = ref.watch(userSessionProvider);
 
     return Scaffold(
-      appBar: AppAppBar(title: Text(widget.title)),
+      appBar: AppAppBar(title: Text(context.tr(widget.title))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -65,18 +66,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    userSession.value?.username ?? 'Guest User',
+                    userSession.value?.username ?? context.tr('Guest User'),
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    userSession.value?.email ?? 'guest@example.com',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
                   ),
                 ],
@@ -115,7 +107,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           ),
           const SizedBox(height: 8),
 
-          _buildNotificationCard(context),
+          const BiometricLoginCard(),
+          const SizedBox(height: 8),
+          const Card(
+            child: Padding(padding: EdgeInsets.all(16), child: CurrencyField()),
+          ),
 
           const SizedBox(height: 24),
 
@@ -200,7 +196,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   String _buildVersionString(AppEnvironment environment) {
     if (_packageInfo == null) {
-      return 'Loading version...';
+      return context.tr('Loading version...');
     }
 
     final version = _packageInfo!.version;
@@ -208,9 +204,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
     // Show version code only in dev flavor
     if (environment == AppEnvironment.dev) {
-      return 'Version $version ($buildNumber)';
+      return '${context.tr('Version')} $version ($buildNumber)';
     } else {
-      return 'Version $version';
+      return '${context.tr('Version')} $version';
     }
   }
 
@@ -246,13 +242,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Contact Support',
+                        context.tr('Contact Support'),
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       Text(
-                        'Choose your preferred method',
+                        context.tr('Choose your preferred method'),
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Theme.of(
                             context,
@@ -270,7 +266,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             _buildSupportOption(
               context,
               icon: Icons.phone,
-              title: 'Phone Call',
+              title: context.tr('Phone Call'),
               subtitle: '+1 (555) 123-4567',
               color: Colors.green,
               onTap: () => _launchPhone('+15551234567'),
@@ -282,7 +278,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               context,
               icon: Icons.chat_bubble,
               title: 'WhatsApp',
-              subtitle: 'Chat with us on WhatsApp',
+              subtitle: context.tr('Chat with us on WhatsApp'),
               color: Colors.green.shade600,
               onTap: () => _launchWhatsApp('+15551234567'),
             ),
@@ -292,7 +288,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             _buildSupportOption(
               context,
               icon: Icons.email,
-              title: 'Email',
+              title: context.tr('Email'),
               subtitle: 'support@example.com',
               color: Colors.blue,
               onTap: () => _launchEmail('support@example.com'),
@@ -463,64 +459,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     if (context.mounted) {
       context.router.replaceAll([LoginRoute(title: 'Login')]);
     }
-  }
-
-  Widget _buildNotificationCard(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.notifications_outlined,
-                color: Theme.of(context).colorScheme.primary,
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Notifications',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _notificationsEnabled ? 'Enabled' : 'Disabled',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Switch(
-              value: _notificationsEnabled,
-              onChanged: (value) {
-                setState(() {
-                  _notificationsEnabled = value;
-                });
-                // TODO: Save notification preference
-              },
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _buildMenuCard(

@@ -82,8 +82,8 @@ class _FamilyEnrolmentPageState extends ConsumerState<FamilyEnrolmentPage> {
       '${result.synced} ${context.tr('synchronized')}, '
           '${result.failed} ${context.tr('failed')}.',
       for (final message in result.messages)
-        '[${message.chfId}] ${context.tr(message.message)}'
-            '${message.detail == null ? '' : '\n${message.detail}'}',
+        '[${message.chfId}] ${context.trMessage(message.message)}'
+            '${message.detail == null ? '' : '\n${context.trMessage(message.detail!)}'}',
     ];
     showAppFeedbackDialog(
       context: context,
@@ -218,16 +218,6 @@ class _FamilyEnrolmentPageState extends ConsumerState<FamilyEnrolmentPage> {
               onPressed: _showEditHivInsureeDialog,
               icon: const Icon(Icons.manage_accounts_outlined),
             ),
-          IconButton(
-            tooltip: context.tr('Synchronize'),
-            onPressed: _syncing ? null : _syncPending,
-            icon: _syncing
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.sync),
-          ),
         ],
       ),
       body: Column(
@@ -325,10 +315,51 @@ class _FamilyEnrolmentPageState extends ConsumerState<FamilyEnrolmentPage> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newFamily,
-        icon: const Icon(Icons.add),
-        label: Text(context.tr('Enrol Family')),
+      // Sync sits next to Enrol Family (not in the app bar) so it is clear
+      // that it sends the households listed here.
+      // Sync on the left edge, Enrol Family on the right edge.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            // Each button shrinks on narrow screens instead of overflowing.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: FloatingActionButton.extended(
+                  heroTag: 'family_sync',
+                  tooltip: context.tr('Synchronize'),
+                  onPressed: _syncing ? null : _syncPending,
+                  icon: _syncing
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_upload_outlined),
+                  label: Text(
+                    _records.isEmpty
+                        ? context.tr('Sync')
+                        : '${context.tr('Sync')} (${_records.length})',
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: FloatingActionButton.extended(
+                  heroTag: 'family_enrol',
+                  onPressed: _newFamily,
+                  icon: const Icon(Icons.add),
+                  label: Text(context.tr('Enrol Family')),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
