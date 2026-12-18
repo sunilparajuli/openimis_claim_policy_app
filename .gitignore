@@ -55,3 +55,6 @@ coverage/
 
 # Local agent instructions (kept out of the repository)
 AGENTS.md
+
+# Local design pictures, not shipped in the app.
+assets/onboarding_images/

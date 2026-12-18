@@ -44,7 +44,6 @@ const onboardingSlides = <OnboardingSlideConfig>[
     tagline: 'Health insurance means no family faces illness alone.',
     icon: Icons.family_restroom_rounded,
     accentColor: Color(0xFF1DA1F2),
-    imageAsset: 'assets/onboarding_images/medical_kit.png',
   ),
   OnboardingSlideConfig(
     imageUrl:

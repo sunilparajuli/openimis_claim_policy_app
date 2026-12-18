@@ -279,11 +279,10 @@ checked on a device.
   card with a cursive health-insurance line per slide (EN/FR) in the
   bundled Dancing Script font (`assets/fonts/DancingScript-Variable.ttf`,
   SIL OFL 1.1, licence in `assets/licenses/` and registered with
-  `LicenseRegistry`). Slide 1 shows `assets/onboarding_images/medical_kit.png`
-  above the line; the others show their icon. Lines are set in
-  `onboarding_config.dart` (`tagline`, `icon`, `accentColor`, `imageAsset`).
-- `medical_kit.png` is 4096 px / 5 MB; it is decoded at 450 px but still adds
-  5 MB to the APK. A 1024 px copy would be enough.
+  `LicenseRegistry`). Each slide shows its icon above the line; lines are set
+  in `onboarding_config.dart` (`tagline`, `icon`, `accentColor`, optional
+  `imageAsset`). No pictures are shipped: `assets/onboarding_images/` is
+  git-ignored and not listed in `pubspec.yaml`.
 
 ### Programmes on the test CSU server
 
